@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const ts=require('typescript');
+const read=p=>fs.readFileSync(p,'utf8');
+const pages=['app/tornei/[id]/page.tsx','app/tournament/page.tsx','app/tournament/SimpleBracketBoard.tsx','app/tournament/AdvancedBracketCenter.tsx'];
+for(const f of pages){
+ const t=ts.transpileModule(read(f),{reportDiagnostics:true,compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS}});
+ assert.equal(t.diagnostics.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,`${f}: TSX syntax`);
+}
+const admin=read(pages[1]),pub=read(pages[0]),board=read(pages[2]),advanced=read(pages[3]);
+const sql=read('supabase/UPDATE_V14_2_FIX31H_TORNEO_PUBBLICO_VISIBILITA.sql');
+assert.match(admin,/public_bracket_visibility:publicBracketVisibility/,'config persists on tournament save');
+assert.match(admin,/savePublicBracketVisibility\(/,'fast save without regenerating brackets');
+assert.match(admin,/select\('rules'\)/,'latest rules are re-read before quick save');
+assert.match(admin,/disabled=\{!canWrite\|\|tournamentBusy\}/,'staff-only save');
+assert.match(admin,/option value="winners"/);
+assert.match(admin,/option value="both"/);
+assert.match(pub,/\['elimcalendar','Calendario eliminazione'\]/);
+assert.match(pub,/publicBracketMatches/);
+assert.match(pub,/visibility=\{effectiveView\}/);
+assert.match(pub,/visibility==='winners'\?'winners':bracketView/);
+assert.match(pub,/publicElimination/);
+assert.match(pub,/assignments\[a\.key\]\?\.at/,'schedule sorted by assigned time');
+assert.match(board,/Girone vincitori/);assert.match(board,/Girone perdenti/);assert.match(board,/Grand Final/);
+assert.match(board,/ak31h-columns/);assert.match(board,/\.scrollIntoView\(/);
+assert.doesNotMatch(board,/<svg/,'simplified graph has no crossing SVG arrows');
+assert.match(board,/m\.winnerTo/);assert.match(board,/m\.loserTo/);
+assert.match(board,/m\.bestOf===3\?/);
+assert.match(advanced,/from '\.\/SimpleBracketBoard'/,'admin uses same clear bracket');
+assert.match(sql,/'public_bracket_visibility'/);assert.match(sql,/security definer/);
+assert.match(sql,/grant execute on function public.codm_fix26_public_tournament\(uuid\) to anon, authenticated/);
+assert.doesNotMatch(sql,/'notes',\s*m\.notes/);
+assert.doesNotMatch(sql,/'uid',\s*/);
+const css=read('app/globals.css');assert.match(css,/\.ak31h-board/);assert.match(css,/\.ak31h-match/);
+assert.match(read('app/version/page.tsx'),/FIX31H/);
+console.log('FIX31H: vista pubblica, calendario eliminazione, layout senza frecce incrociate, permessi, salvataggio, API sicura OK.');

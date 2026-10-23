@@ -1,3 +1,15 @@
+# AK47DX V14.2 FIX31H TEST — Tornei pubblici e tabellone leggibile
+
+Consulta **README_FIX31H_TORNEO_PUBBLICO_ELIMINAZIONE.md** per modifiche, SQL e installazione. FIX31H include FIX31F + FIX31G in un solo pacchetto.
+
+---
+
+# AK47DX V14.2 FIX31G TEST — ripristino Statistiche / MVP / Grafici
+
+Consulta **README_FIX31G_STATISTICHE_MVP_GRAFICI_CLAN.md** per novità, installazione e verifiche. FIX31G non richiede nuovi script SQL. Conserva i precedenti file della FIX31F e tutto lo schema Supabase.
+
+---
+
 # AK47DX V14.2 FIX31F TEST — ultima release Rubrica
 
 Consulta **README_FIX31F_EXPORT_WHATSAPP_RUOLI_MOBILE.md** prima del deploy. Eseguire lo script SQL `supabase/UPDATE_V14_2_FIX31F_WHATSAPP_RUOLI_HOTFIX.sql` dopo FIX31E; le esportazioni con telefoni sono riservate a utenti con `view_contacts`, `export_shared` e `view_phone`.

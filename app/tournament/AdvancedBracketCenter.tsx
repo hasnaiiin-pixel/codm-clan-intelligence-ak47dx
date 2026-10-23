@@ -4,7 +4,7 @@ import {useEffect,useMemo,useState} from 'react';
 import {supabase} from '@/lib/supabaseClient';
 import {autoCapacity,buildAdvancedBracket,resolveBracket,validateBracketResult,roundName,BracketPlan,BracketResult,BracketTeam,BracketMatch} from '@/lib/advancedBracket';
 import {CODM_MULTIPLAYER_MAPS,CODM_WEAPONS,eligibleWeapons,randomFrom} from '@/lib/codmTournamentCatalog';
-import BracketFlowBoard from './BracketFlowBoard';
+import BracketFlowBoard from './SimpleBracketBoard';
 import type {QualificationSlot} from '@/lib/tournamentQualification';
 import {tournamentMatchCodes,shortDestination} from '@/lib/tournamentMatchCodes';
 
@@ -226,7 +226,7 @@ export default function AdvancedBracketCenter({tournamentId,participants,canWrit
     try{setAssignments(makeAssignments(plan,config));setNotice('Nuove assegnazioni generate. Premi Salva per confermare.');}catch(e:any){setNotice(e.message)}
   }
   return <section className="card top-gap ak-bracket64">
-    <div className="section-title"><div><h2>🏆 Tabellone completo con frecce · Winners, Losers e Grand Final</h2><p className="muted">Prima definisci il percorso completo del torneo, poi puoi rifinire orari, mappe, armi e risultati. Winners blu, Losers arancione e Grand Final BO3 dorata. Nessun bracket reset.</p></div></div>
+    <div className="section-title"><div><h2>🏆 Eliminazione per turni · Winners, Losers e Grand Final</h2><p className="muted">Prima definisci il percorso completo del torneo, poi puoi rifinire orari, mappe, armi e risultati. Layout leggibile: Winners blu, Losers arancione e Grand Final BO3 dorata, con destinazioni indicate per ogni partita. Nessun bracket reset.</p></div></div>
     {notice&&<p className="notice" role="status">{notice}</p>}
     {!plan&&<>
       <div className="grid grid-3 top-gap">

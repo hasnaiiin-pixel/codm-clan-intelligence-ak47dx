@@ -18,7 +18,7 @@ const checks=[
  ['Phone permissions granted explicitly to staff',access.includes("k==='export_shared'&&e.target.checked")&&access.includes('view_phone:true')],
  ['Archive/access actions collapsed on mobile',page.includes('<details className="ak31f-admin-tools"')&&page.includes('ak31f-admin-actions')],
  ['Mobile toolbar buttons not broken',css.includes('white-space:nowrap')&&css.includes('.ak31f-main-actions')&&css.includes('grid-template-columns:minmax(0,1fr) auto')],
- ['PWA cache/version bumped',sw.includes('fix31f-rubrica-export-ruoli-mobile')&&read('app/version/page.tsx').includes('FIX31F')],
+ ['PWA cache/version bumped',(sw.includes('fix31f-rubrica-export-ruoli-mobile')||sw.includes('fix31g-statistiche-mvp-grafici-clan'))&&read('app/version/page.tsx').includes('FIX31F')],
  ['No personal contact data in incremental migration',!sql.includes('INSERT INTO public.ak_rubrica_contacts')],
  ['Visitors still never expose telephone',!base.slice(base.indexOf('CREATE OR REPLACE FUNCTION public.ak_rubrica_public_directory()'),base.indexOf('CREATE OR REPLACE FUNCTION public.ak_rubrica_export(')).includes('c.phone')],
 ];

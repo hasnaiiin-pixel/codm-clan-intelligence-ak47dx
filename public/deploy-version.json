@@ -1,12 +1,12 @@
 {
-  "version": "14.2_FIX31A",
-  "marker": "AK47DX_V14_2_FIX31A_RUBRICA_GAMING",
+  "version": "14.2_FIX31H",
+  "marker": "AK47DX_V14_2_FIX31H_TORNEO_PUBBLICO_TABELLONE",
   "appName": "CLAN MANAGER",
   "app": "CLAN MANAGER by MIRZA",
-  "notes": "FIX31A Rubrica Gaming: organigramma, ruoli estesi, permessi membri solo nickname UID, nomi screenshot con approvazione, WhatsApp unico blocco, profilo prima di modifica.",
-  "build": "CODM_AK47DX_V14_2_FIX31A_RUBRICA_GAMING_TEST",
-  "date": "2026-10-16",
-  "status": "TEST_FIX31A_SOURCE",
+  "notes": "FIX31H: tabellone eliminazione leggibile per turni senza frecce incrociate; calendario eliminazione pubblico; visibilita pubblica configurabile solo Winners o entrambi, finale sempre visibile. Include FIX31F esportazione WhatsApp e FIX31G statistiche MVP/grafici.",
+  "build": "CODM_AK47DX_V14_2_TEST_FIX31H_TORNEO_PUBBLICO_COMPLETE_SOURCE",
+  "date": "2026-10-23",
+  "status": "TEST_FIX31H_SOURCE",
   "routes": [
     "/",
     "/events",
@@ -20,6 +20,8 @@
     "/api/telegram/test",
     "/tournament",
     "/iscrizione/[id]",
-    "/rubrica"
+    "/rubrica",
+    "/tornei",
+    "/tornei/[id]"
   ]
 }

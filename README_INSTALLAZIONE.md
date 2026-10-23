@@ -1,3 +1,9 @@
+# AGGIORNAMENTO FIX31H — LEGGERE PRIMA
+
+Seguire `README_FIX31H_TORNEO_PUBBLICO_ELIMINAZIONE.md`. Contiene gli script SQL richiesti e i comandi di test/deploy aggiornati; le istruzioni FIX28–FIX30 sotto sono mantenute solo come archivio.
+
+---
+
 # FIX30 (da applicare dopo FIX29 RUBRICA)
 
 **Prima esegui in Supabase:** `supabase/UPDATE_V14_2_FIX30_RUBRICA_PRO.sql`, poi `supabase/UPDATE_V14_2_FIX30_NOMI_SCREENSHOT_PREVIEW.sql`.

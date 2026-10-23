@@ -278,9 +278,9 @@ export default function AnalyticsPage() {
       .sort((a,b)=>b.summary.played-a.summary.played||a.name.localeCompare(b.name,'it'));
   },[scrims]);
   const scrimResultSlices = useMemo(()=>[
-    {label:'Vinte',value:scrimSummary.wins,percent:scrimSummary.played?100*scrimSummary.wins/scrimSummary.played:0},
-    {label:'Perse',value:scrimSummary.losses,percent:scrimSummary.played?100*scrimSummary.losses/scrimSummary.played:0},
-    {label:'Pareggiate',value:scrimSummary.draws,percent:scrimSummary.played?100*scrimSummary.draws/scrimSummary.played:0},
+    {label:'Vinte',value:scrimSummary.wins,percent:scrimSummary.played?pct(scrimSummary.wins,scrimSummary.played):0},
+    {label:'Perse',value:scrimSummary.losses,percent:scrimSummary.played?pct(scrimSummary.losses,scrimSummary.played):0},
+    {label:'Pareggiate',value:scrimSummary.draws,percent:scrimSummary.played?pct(scrimSummary.draws,scrimSummary.played):0},
   ],[scrimSummary]);
   const scopedMatchIds = useMemo(() => new Set(scopedMatches.map(m => m.id)), [scopedMatches]);
 
@@ -400,7 +400,7 @@ export default function AnalyticsPage() {
     () =>
       groupPie(
         filteredRows
-          .filter((r) => r.mvp_type)
+          .filter((r) => r.team_side !== "ENEMY" && r.mvp_type)
           .map((r) => ({
             key:
               r.nickname_resolved ||
@@ -511,7 +511,7 @@ export default function AnalyticsPage() {
         olympic: number;
       }
     >();
-    for (const row of filteredRows) {
+    for (const row of filteredRows.filter(item => item.team_side !== "ENEMY")) {
       const key =
         row.player_id || row.nickname_resolved || row.nickname_raw || row.id;
       const item = grouped.get(key) || {
@@ -569,9 +569,25 @@ export default function AnalyticsPage() {
           b.mvp - a.mvp ||
           b.assists - a.assists ||
           b.kills - a.kills,
-      )
-      .slice(0, 12);
+      );
   }, [filteredRows]);
+
+  // FIX31G: ripristina le classifiche visibili senza costringere ad aprire "Analisi avanzate".
+  // Le tre graduatorie sono indipendenti: un MVP non deve sparire solo perche' ha poche medaglie.
+  const topMvpPlayers = useMemo(() => [...topPlayers]
+    .filter(player => player.mvp > 0)
+    .sort((a, b) => b.mvp - a.mvp || b.gold - a.gold || b.matchCount - a.matchCount || b.kills - a.kills)
+    .slice(0, 5), [topPlayers]);
+  const topKillPlayers = useMemo(() => [...topPlayers]
+    .filter(player => player.kills > 0)
+    .sort((a, b) => b.kills - a.kills || b.mvp - a.mvp || b.matchCount - a.matchCount)
+    .slice(0, 5), [topPlayers]);
+  const topKdPlayers = useMemo(() => [...topPlayers]
+    // Campione minimo per non presentare come migliore chi ha giocato una sola partita.
+    .filter(player => player.matchCount >= 3 && player.deaths > 0)
+    .sort((a, b) => Number(b.kd) - Number(a.kd) || b.matchCount - a.matchCount || b.kills - a.kills)
+    .slice(0, 5), [topPlayers]);
+  const totalMvpCount = topPlayers.reduce((total, player) => total + player.mvp, 0);
 
   const bestPlayersByMap = useMemo(() => {
     const matchById = new Map(matches.map((match) => [match.id, match]));
@@ -1011,6 +1027,58 @@ export default function AnalyticsPage() {
         <div className="analytics-share-kpis-v1311"><span><b>{scrimSummary.played}</b> Scrim</span><span><b>{scrimSummary.wr}%</b> WR Scrim</span><span><b>{summary.total}</b> Partite</span><span><b>{summary.kd}</b> K/D</span></div>
       </section>
 
+
+      {/* FIX31G: classifiche e grafici visibili subito sotto la panoramica. */}
+      <section className="ak31g-highlight top-gap" aria-label="Migliori giocatori e MVP">
+        <div className="ak31g-highlight-title">
+          <div><p className="eyebrow">PRESTAZIONI · CLASSIFICHE</p><h2>🏆 Migliori giocatori AK47DX</h2>
+            <p className="muted">MVP, Kill e K/D calcolati dalle partite con statistiche, secondo i filtri selezionati. Gli incontri storici senza scoreboard non generano MVP inventati.</p>
+          </div>
+          <span className="badge">{totalMvpCount} MVP registrati</span>
+        </div>
+        <div className="ak31g-leaderboards">
+          {[
+            { title: '🏅 Top 5 MVP', rows: topMvpPlayers, field: 'mvp' as const, note: 'MVP assegnati', suffix: '' },
+            { title: '💥 Top 5 Kill', rows: topKillPlayers, field: 'kills' as const, note: 'Uccisioni totali', suffix: '' },
+            { title: '🎯 Miglior K/D', rows: topKdPlayers, field: 'kd' as const, note: 'Minimo 3 partite', suffix: '' },
+          ].map(group => {
+            const maxValue = Math.max(1, ...group.rows.map(row => Number(row[group.field]) || 0));
+            return <div className="card ak31g-leaderboard" key={group.field}>
+              <div className="ak31g-leaderboard-head"><h3>{group.title}</h3><small>{group.note}</small></div>
+              <div className="ak31g-leaderboard-list">
+                {group.rows.map((player, index) => <div className="ak31g-leaderboard-entry" key={`${group.field}-${player.id || player.name}-${index}`}>
+                  <span className="ak31g-medal">{['🥇', '🥈', '🥉'][index] || `${index + 1}°`}</span>
+                  <div className="ak31g-player-info">
+                    {player.id ? <a href={`/players/${player.id}`} title={`Apri profilo ${player.name}`}>{player.name}</a> : <strong>{player.name}</strong>}
+                    <div className="ak31g-bar-track"><i style={{ width: `${Math.max(4, Number(player[group.field]) / maxValue * 100)}%` }} /></div>
+                    <small>{player.matchCount} partite · {player.clan}</small>
+                  </div>
+                  <b>{player[group.field]}</b>
+                </div>)}
+                {!group.rows.length && <p className="muted ak31g-no-stats">Dati non disponibili con questi filtri.</p>}
+              </div>
+            </div>;
+          })}
+        </div>
+      </section>
+
+      <section className="ak31g-graphs top-gap" aria-label="Grafici statistici interattivi">
+        <div className="ak31g-highlight-title"><div><h2>📊 Grafici delle statistiche</h2><p className="muted">Grafici sempre visibili. Scegli torta, ciambella o barre e tocca una voce della legenda per vedere i dati.</p></div></div>
+        <div className="grid grid-3 analytics-main-pies-v131">
+          <PieCard title="Vittorie / sconfitte" slices={resultPie} />
+          <PieCard title="Modalità giocate" slices={modePie} />
+          <PieCard title="Mappe giocate" slices={mapPie} />
+        </div>
+        <div className="grid grid-3 top-gap">
+          <PieCard title="MVP per giocatore" slices={mvpPie} />
+          <PieCard title="Esito Scrim (storiche + nuove)" slices={scrimResultSlices} />
+          <div className="card ak31g-summary-kda">
+            <h2>⚔️ Prestazioni squadra</h2>
+            <div className="ak31g-stats-grid"><span><small>Partite con dati</small><b>{summary.total}</b></span><span><small>Win rate partite</small><b>{summary.wr}%</b></span><span><small>Scrim totali</small><b>{scrimSummary.played}</b></span><span><small>Win rate Scrim</small><b>{scrimSummary.wr}%</b></span><span><small>K/D</small><b>{summary.kd}</b></span><span><small>MVP registrati</small><b>{totalMvpCount}</b></span><span><small>Kill</small><b>{summary.kills}</b></span><span><small>Death</small><b>{summary.deaths}</b></span><span><small>Assist</small><b>{summary.assists}</b></span></div>
+          </div>
+        </div>
+      </section>
+
       <section className="card top-gap v1426-table-card" aria-label="Riepilogo per stagione">
         <div className="section-title"><div><h2>Riepilogo stagioni</h2><p className="muted">Ogni risultato storico vale una Scrim. Le partite recenti dello stesso clan entro 24 ore formano una Scrim.</p></div></div>
         <div className="table-scroll"><table className="table compact v1426-table"><thead><tr><th>Stagione</th><th>Scrim</th><th>V</th><th>P</th><th>N</th><th>WR%</th><th>Storiche</th><th>Nuove</th><th>Partite</th></tr></thead><tbody>
@@ -1022,8 +1090,9 @@ export default function AnalyticsPage() {
         {selectedSeasonId!=='ALL'&&<button className="btn small secondary top-gap" type="button" onClick={()=>setFilterSeason('ALL')}>Mostra tutte le stagioni</button>}
       </section>
 
-      <section className="card top-gap v1426-table-card" aria-label="Risultati per clan avversario">
-        <div className="section-title"><div><h2>Risultati per clan avversario</h2><p className="muted">Apri un clan per vedere tutte le Scrim, i risultati e le partite contenute.</p></div><span className="badge">{opponentResults.length} clan</span></div>
+      <details className="card top-gap v1426-table-card ak31g-opponent-accordion" aria-label="Risultati per clan avversario">
+        <summary className="ak31g-opponent-summary"><span><b>🏟️ Elenco clan avversari</b><small>Apri per visualizzare risultati, Scrim e dettaglio partite</small></span><span className="ak31g-toggle-meta"><span className="badge">{opponentResults.length} clan</span><span aria-hidden="true" className="ak31g-chevron">⌄</span></span></summary>
+        <div className="ak31g-opponent-content">
         <div className="table-scroll"><table className="table compact v1426-table"><thead><tr><th>Clan</th><th>Scrim</th><th>V</th><th>P</th><th>N</th><th>WR%</th><th>Storico</th></tr></thead><tbody>
           {opponentResults.map(op=><tr key={op.key}><td><b>{op.name}</b></td><td><b>{op.summary.played}</b></td><td>{op.summary.wins}</td><td>{op.summary.losses}</td><td>{op.summary.draws}</td><td>{op.summary.wr}%</td><td>{op.summary.historical}</td></tr>)}
           {!opponentResults.length&&<tr><td colSpan={7}>Nessun risultato con questi filtri.</td></tr>}
@@ -1036,7 +1105,8 @@ export default function AnalyticsPage() {
             </tbody></table></div>
           </details>)}
         </details>
-      </section>
+        </div>
+      </details>
 
       {showObjective && <section className="card top-gap v14-objective-stats">
         <div className="section-title"><div>
@@ -1069,7 +1139,8 @@ export default function AnalyticsPage() {
         <p className="muted top-gap">I tempi mancanti non contribuiscono alle medie. Le partite storiche con il solo risultato non ricevono tempi fittizi.</p>
       </section>}
 
-      <details className="v1426-advanced top-gap"><summary>Analisi avanzate · giocatori, K/D/A, mappe e grafici</summary>
+      <section className="ak31g-detailed-stats top-gap" aria-label="Statistiche dettagliate giocatori e mappe">
+      <div className="ak31g-highlight-title"><div><h2>📈 Analisi dettagliate</h2><p className="muted">Classifiche complete per clan, giocatore e mappa, sempre accessibili sotto i grafici.</p></div></div>
       <section className="grid grid-4 top-gap">
         <div className="kpi kpi-glow">
           <span>Partite</span>
@@ -1091,14 +1162,7 @@ export default function AnalyticsPage() {
         </div>
       </section>
 
-      <section className="grid grid-3 top-gap analytics-main-pies-v131">
-        <PieCard title="Vittorie / sconfitte" slices={resultPie} />
-        <PieCard title="Tipologia modalità" slices={modePie} />
-        <PieCard title="Mappe giocate" slices={mapPie} />
-      </section>
-
       <section className="grid grid-2 top-gap">
-        <PieCard title="Distribuzione MVP" slices={mvpPie} />
         <div className="card">
           <h2>🏅 Statistiche per clan · medagliere MVP</h2>
           <div className="table-scroll">
@@ -1334,7 +1398,7 @@ export default function AnalyticsPage() {
               </tr>
             </thead>
             <tbody>
-              {topPlayers.map((p) => (
+              {topPlayers.slice(0, 12).map((p) => (
                 <tr key={`${p.name}-${p.clan}`}>
                   <td>
                     {p.id ? (
@@ -1374,7 +1438,7 @@ export default function AnalyticsPage() {
           </table>
         </div>
       </section>
-      </details>
+      </section>
     </main>
   );
 }

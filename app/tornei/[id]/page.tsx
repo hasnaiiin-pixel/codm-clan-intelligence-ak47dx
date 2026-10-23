@@ -7,12 +7,12 @@ import {supabase} from '@/lib/supabaseClient';
 import {resolveBracket} from '@/lib/advancedBracket';
 import type {BracketPlan, BracketResult, BracketMatch} from '@/lib/advancedBracket';
 import {tournamentMatchCodes} from '@/lib/tournamentMatchCodes';
-import BracketFlowBoard from '../../tournament/BracketFlowBoard';
+import BracketFlowBoard from '../../tournament/SimpleBracketBoard';
 
 type PublicTournament={
   id:string;name:string;status:string;format:string;type:string;
   tournament_date:string|null;description:string|null;winner:string|null;
-  allowed_weapons?:string[];allowed_preset?:string|null;
+  allowed_weapons?:string[];allowed_preset?:string|null;public_bracket_visibility?:'winners'|'both'|null;
 };
 type PublicTeam={id:string;name:string;players:string[];reserves:string[];status:string|null};
 type PublicMatch={
@@ -21,7 +21,7 @@ type PublicMatch={
   score_a:number|null;score_b:number|null;score_limit:number|null;
   lobby_name:string|null;status:string|null;winner:string|null;bracket_order?:number|null;
 };
-type BracketData={version:number;plan:BracketPlan;results:Record<string,BracketResult>;assignments:Record<string,{mode:string;map:string;weapon:string;at?:string}>};
+type BracketData={version:number;plan:BracketPlan;results:Record<string,BracketResult>;assignments:Record<string,{mode:string;map:string;weapon:string;at?:string;scoreLimit?:number;bo3Maps?:string[];bo3Weapons?:Array<{category:string;weapon:string}>}>};
 type Payload={tournament:PublicTournament;teams:PublicTeam[];matches:PublicMatch[];bracket:BracketData|null};
 type GroupTable={name:string;finished:boolean;rankings:{team:string;played:number;won:number;lost:number;drawn:number;points:number;diff:number}[]};
 
@@ -89,10 +89,11 @@ export default function PublicTournamentDetail(){
  const params=useParams();const id=String(params?.id||'');
  const [data,setData]=useState<Payload|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[updatedAt,setUpdatedAt]=useState('');
  const [tab,setTab]=useState('overview');
+ const [bracketView,setBracketView]=useState<'winners'|'both'>('both');
  useEffect(()=>{
   if(!id)return;
   let active=true;let request=0;
-  setData(null);setBusy(true);setTab('overview');
+  setData(null);setBusy(true);setTab('overview');setBracketView('both');
   const load=async()=>{
    const current=++request;
    const {data:payload,error:loadError}=await supabase.rpc('codm_fix26_public_tournament',{p_tournament_id:id});
@@ -123,15 +124,20 @@ export default function PublicTournamentDetail(){
  const teamPlayers=(teamId:string|null|undefined)=>playerNames(teams,teamName(teamId));
  const sourceName=(m:BracketMatch,side:'a'|'b')=>m[side].type==='team'?teamName(m[side].ref):`${m[side].type==='winner'?'Vince':'Perde'} ${codes[m[side].ref]||m[side].ref}`;
  const allowedWeapons=normalizeWeapons(data?.tournament.allowed_weapons);
- const legacyElimination=matches.filter(m=>m.phase!=='Girone');
- const labels=[['overview','Panoramica'],['teams','Squadre'],['groups','Gironi'],['bracket','Tabellone'],['calendar','Calendario'],['results','Risultati']];
+ const legacyElimination=matches.filter(m=>m.phase!=='Girone'&&m.phase!=='Ripescaggio Girone');
+ const visibility=data?.tournament.public_bracket_visibility==='winners'?'winners':'both';
+ const effectiveView=visibility==='winners'?'winners':bracketView;
+ const isLoserMatch=(m:PublicMatch)=>/loser|perdent|ripescaggio/i.test([m.phase,m.group_name].filter(Boolean).join(' '));
+ const publicElimination=legacyElimination.filter(m=>effectiveView==='both'||!isLoserMatch(m));
+ const publicBracketMatches=plan?.matches.filter(m=>effectiveView==='both'||m.lane!=='L')||[];
+ const labels=[['overview','Panoramica'],['teams','Squadre'],['groups','Gironi'],['bracket','Eliminazione'],['elimcalendar','Calendario eliminazione'],['calendar','Calendario completo'],['results','Risultati']];
  const finishedMatches=matches.filter(m=>m.score_a!=null&&m.score_b!=null).length+Object.keys(results).length;
  const tournamentIsLive=String(data?.tournament.status||'').toLowerCase()==='in corso';
  const hasBracket=Boolean(plan||legacyElimination.length);
  const classicCard=(m:PublicMatch)=><FixtureCard key={m.id} id={m.id} heading={`${m.phase||'Incontro'}${m.group_name?` · ${m.phase==='Girone'?'Girone ':''}${m.group_name}`:''}`} date={m.match_time} teamA={m.team_a||'Da assegnare'} teamB={m.team_b||'Da assegnare'} playersA={playerNames(teams,m.team_a)} playersB={playerNames(teams,m.team_b)} scoreA={m.score_a} scoreB={m.score_b} mode={m.mode} map={m.map_name} weapon={m.weapon} limit={m.score_limit} lobby={m.lobby_name} status={m.status}/>;
  const bracketCard=(m:BracketMatch)=>{
    const r=resolved.get(m.key),a=assignments[m.key],score=results[m.key];
-   return <FixtureCard key={m.key} id={m.key} heading={`${m.lane==='GF'?'🏆 Grand Final':m.lane==='W'?'🔵 Winners':'🟠 Losers'} · ${codes[m.key]||m.key}${m.bestOf===3?' · BO3':''}`} date={a?.at||null} teamA={r?.teamA?teamName(r.teamA):sourceName(m,'a')} teamB={r?.teamB?teamName(r.teamB):sourceName(m,'b')} playersA={teamPlayers(r?.teamA)} playersB={teamPlayers(r?.teamB)} scoreA={score?.scoreA??null} scoreB={score?.scoreB??null} mode={a?.mode} map={a?.map} weapon={a?.weapon} limit={m.bestOf===3?'BO3':null} status={r?.completed?'Terminata':'Da giocare'}/>;
+   return <FixtureCard key={m.key} id={m.key} heading={`${m.lane==='GF'?'🏆 Grand Final':m.lane==='W'?'🔵 Winners':'🟠 Losers'} · ${codes[m.key]||m.key}${m.bestOf===3?' · BO3':''}`} date={a?.at||null} teamA={r?.teamA?teamName(r.teamA):sourceName(m,'a')} teamB={r?.teamB?teamName(r.teamB):sourceName(m,'b')} playersA={teamPlayers(r?.teamA)} playersB={teamPlayers(r?.teamB)} scoreA={score?.scoreA??null} scoreB={score?.scoreB??null} mode={a?.mode} map={a?.map} weapon={a?.weapon} limit={m.bestOf===3?'BO3':a?.scoreLimit??null} status={r?.completed?'Terminata':'Da giocare'}/>;
  };
  return <main className="ak26-public ak27-spectator ak28-spectator">
   <header className="ak26-public-header ak27-spectator-header"><div className="ak27-public-identity"><small className="ak27-eyebrow">🎮 AK47DX · TORNEI LIVE</small><h1>{data?.tournament.name||'Torneo CODM'}</h1><p className="ak27-public-subtitle">{[data?.tournament.format,data?.tournament.type].filter(Boolean).join(' · ')||'Risultati e classifiche'}</p><span className={`ak27-public-status ${tournamentIsLive?'live':''}`}>{tournamentIsLive?'● ':''}{data?.tournament.status||'Caricamento'}</span></div><div className="ak26-public-links2"><Link className="btn small secondary" href="/tornei">← Tutti i tornei</Link>{data?.tournament.status==='Iscrizioni aperte'&&<Link className="btn small" href={`/iscrizione/${id}`}>📝 Iscriviti</Link>}<small className="ak27-update">↻ Aggiornato: {updatedAt||'–'}</small></div></header>
@@ -143,9 +149,16 @@ export default function PublicTournamentDetail(){
    <section className="ak26-public-card ak28-weapons-panel"><h2>🔫 Armi da utilizzare</h2>{allowedWeapons.length?<div className="ak28-weapon-chips">{allowedWeapons.map(weapon=><span key={weapon}>{weapon}</span>)}</div>:<p>{data.tournament.allowed_preset?`Preset regolamento: ${data.tournament.allowed_preset}. Nessuna lista di armi specifiche configurata.`:"Elenco delle armi non ancora impostato per questo torneo."}</p>}<p className="ak28-footnote">L'arma specifica sorteggiata per ogni incontro è indicata nel Calendario e nei Risultati, quando assegnata.</p></section></>}
    {tab==='teams'&&<div className="ak26-public-grid">{teams.map(t=><article key={t.id} className="ak26-public-card"><h3 className="ak26-fixture-team">{t.name}</h3><p>{asPlayers(t.players).join(' · ')||'Giocatori da assegnare'}</p><small>{t.status||'In preparazione'}</small></article>)}{!teams.length&&<p>Nessuna squadra creata.</p>}</div>}
    {tab==='groups'&&<div className="ak28-groups-grid">{groups.map(g=><article className="ak26-public-card ak28-group-card" key={g.name}><h3 className="ak28-group-heading">GIRONE {g.name} <small>{g.finished?'Concluso':'In corso'}</small></h3><table className="ak26-public-table ak28-group-table"><thead><tr><th scope="col">Squadra / Giocatori</th><th scope="col" title="Giocate">G</th><th scope="col" title="Vinte">V</th><th scope="col" title="Perse">P</th><th scope="col" title="Punti">Pt</th><th scope="col" title="Differenza">Δ</th></tr></thead><tbody>{g.rankings.map((r,index)=><tr key={r.team}><td><div className="ak28-group-team"><strong>{index+1}. {r.team}</strong><small>{playerNames(teams,r.team)||'Giocatori da definire'}</small></div></td><td>{r.played}</td><td>{r.won}</td><td>{r.lost}</td><td><b>{r.points}</b></td><td>{r.diff}</td></tr>)}</tbody></table></article>)}{!groups.length&&<p>Gironi non ancora generati.</p>}</div>}
-   {tab==='bracket'&&<section className="ak26-public-card ak28-bracket-section"><h2>🏆 Tabellone eliminazione</h2>{plan?<><p className="muted">{plan.teams.length} squadre · {plan.byes} BYE · {plan.matches.length} incontri. Blu: Winners; arancione: Losers; oro: Grand Final.</p><BracketFlowBoard plan={plan} state={resolved} results={results} assignments={assignments} selectedKey="" onSelect={()=>{}} nameFor={teamName} playersFor={teamPlayers} sourceName={sourceName} readOnly/></>:legacyElimination.length?<><p className="muted">Incontri già generati con il formato precedente. Visualizziamo quelli realmente salvati; le frecce complete richiedono un tabellone Winners/Losers.</p><div className="ak28-fixture-grid">{legacyElimination.map(classicCard)}</div></>:<p className="muted">Tabellone non ancora generato per questo torneo.</p>}</section>}
-   {tab==='calendar'&&<><h2 className="ak28-section-title">📅 Calendario incontri</h2>{allowedWeapons.length>0&&<p className="ak28-footnote" style={{textAlign:'center',marginBottom:12}}>🔫 Armi permesse: {allowedWeapons.join(' · ')}</p>}<div className="ak28-fixture-grid">{[...matches].sort((a,b)=>String(a.match_time||'9999').localeCompare(String(b.match_time||'9999'))).map(classicCard)}{plan?.matches.map(bracketCard)}{!matches.length&&!plan&&<p>Calendario non ancora generato.</p>}</div></>}
-   {tab==='results'&&<><h2 className="ak28-section-title">🏅 Risultati</h2><div className="ak28-fixture-grid">{matches.filter(m=>m.score_a!=null&&m.score_b!=null).map(classicCard)}{plan?.matches.filter(m=>results[m.key]).map(bracketCard)}{!matches.some(m=>m.score_a!=null&&m.score_b!=null)&&!Object.keys(results).length&&<p>Non ci sono ancora risultati.</p>}</div></>}
+   {(tab==='bracket'||tab==='elimcalendar')&&hasBracket&&<div className="ak31h-public-choice"><div><strong>👁️ Vista eliminazione</strong><p>Il tabellone e il calendario mostrano gli stessi gironi.</p></div><div className="ak31h-choice-options"><button type="button" className={effectiveView==='winners'?'active':''} onClick={()=>setBracketView('winners')}>🔵 Solo Winners</button>{visibility==='both'&&<button type="button" className={effectiveView==='both'?'active':''} onClick={()=>setBracketView('both')}>🔵 Winners + 🟠 Losers</button>}</div></div>}
+   {tab==='bracket'&&<section className="ak26-public-card ak28-bracket-section"><h2>🏆 Tabellone eliminazione</h2>{plan?<><p className="muted">{plan.teams.length} squadre · {plan.byes} BYE · {plan.matches.length} incontri. Winners, Losers e Grand Final sono separati e consultabili per turno.</p><BracketFlowBoard plan={plan} state={resolved} results={results} assignments={assignments} selectedKey="" onSelect={()=>{}} nameFor={teamName} playersFor={teamPlayers} sourceName={sourceName} visibility={effectiveView} readOnly/></>:legacyElimination.length?<><p className="muted">Incontri già generati con il formato precedente. Visualizziamo quelli realmente salvati; i percorsi completi richiedono un tabellone Winners/Losers.</p><div className="ak28-fixture-grid">{publicElimination.map(classicCard)}</div></>:<p className="muted">Tabellone non ancora generato per questo torneo.</p>}</section>}
+   {tab==='elimcalendar'&&<section className="ak31h-elim-calendar"><h2>📅 Calendario della fase eliminatoria</h2><p className="muted">Orari, squadre, mappe, armi e punteggi aggiornati. Gli incontri senza data sono indicati come da programmare.</p>
+      {plan?<div className="ak31h-elim-groups">{(['W','L','GF'] as const).filter(lane=>effectiveView==='both'||lane!=='L').map(lane=>{
+        const laneMatches=publicBracketMatches.filter(m=>m.lane===lane).sort((a,b)=>String(assignments[a.key]?.at||'9999').localeCompare(String(assignments[b.key]?.at||'9999'))||a.round-b.round);
+        return <section className="ak31h-cal-lane" key={lane}><h3>{lane==='W'?'🔵 Winners':lane==='L'?'🟠 Losers':'🏆 Grand Final'}</h3><div className="ak28-fixture-grid">{laneMatches.map(bracketCard)}</div></section>;
+      })}</div>:publicElimination.length?<div className="ak28-fixture-grid">{[...publicElimination].sort((a,b)=>String(a.match_time||'9999').localeCompare(String(b.match_time||'9999'))).map(classicCard)}</div>:<p>Calendario eliminazione non ancora generato.</p>}
+    </section>}
+   {tab==='calendar'&&<><h2 className="ak28-section-title">📅 Calendario incontri</h2>{allowedWeapons.length>0&&<p className="ak28-footnote" style={{textAlign:'center',marginBottom:12}}>🔫 Armi permesse: {allowedWeapons.join(' · ')}</p>}<div className="ak28-fixture-grid">{[...matches.filter(m=>m.phase==='Girone'||m.phase==='Ripescaggio Girone'||effectiveView==='both'||!isLoserMatch(m))].sort((a,b)=>String(a.match_time||'9999').localeCompare(String(b.match_time||'9999'))).map(classicCard)}{publicBracketMatches.map(bracketCard)}{!matches.length&&!plan&&<p>Calendario non ancora generato.</p>}</div></>}
+   {tab==='results'&&<><h2 className="ak28-section-title">🏅 Risultati</h2><div className="ak28-fixture-grid">{matches.filter(m=>m.score_a!=null&&m.score_b!=null&&(m.phase==='Girone'||m.phase==='Ripescaggio Girone'||effectiveView==='both'||!isLoserMatch(m))).map(classicCard)}{publicBracketMatches.filter(m=>results[m.key]).map(bracketCard)}{!matches.some(m=>m.score_a!=null&&m.score_b!=null)&&!Object.keys(results).length&&<p>Non ci sono ancora risultati.</p>}</div></>}
   </>}
  </main>;
 }
