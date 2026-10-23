@@ -1,3 +1,7 @@
+# AK47DX V14.2 FIX31I TEST — Statistiche con profili corretti
+
+**Build cumulativa**: contiene FIX31F, FIX31G, FIX31H e FIX31I. Vedi `README_FIX31I_PROFILI_STATISTICHE.md` per le ultime correzioni e l’installazione. Nessun SQL aggiuntivo specifico FIX31I.
+
 # AK47DX V14.2 FIX31H TEST — Tornei pubblici e tabellone leggibile
 
 Consulta **README_FIX31H_TORNEO_PUBBLICO_ELIMINAZIONE.md** per modifiche, SQL e installazione. FIX31H include FIX31F + FIX31G in un solo pacchetto.

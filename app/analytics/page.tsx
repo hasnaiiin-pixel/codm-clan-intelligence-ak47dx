@@ -7,6 +7,7 @@ import { kdRatio, winRate, normalizeGameMode, modeLabel } from "@/lib/statistics
 import type { Match, MatchPlayerStat, Player } from "@/lib/types";
 import { countResults, normalizeOpponent } from "@/lib/seasonOpponentStats";
 import { groupScrims, summarizeScrims } from "@/lib/scrimAggregation";
+import { analyticsPlayerIdentity } from "@/lib/analyticsPlayerIdentity";
 
 type StatRow = MatchPlayerStat & {
   players?: { nickname: string; clan_name?: string | null } | null;
@@ -230,6 +231,8 @@ export default function AnalyticsPage() {
   const selectedSeasonId = filterSeason === "ACTIVE" ? (seasons.find(s => s.is_active)?.id || "__NO_ACTIVE_SEASON__") : filterSeason;
   const knownSeasonIds = useMemo(() => new Set(seasons.map(s => s.id)), [seasons]);
   const mergedPlayerRows = useMemo(() => combinePlayerRows(scoreboardRows, stats), [scoreboardRows, stats]);
+  const rosterById = useMemo(() => new Map(players.map(player => [player.id, player])), [players]);
+  const inconsistentRows = useMemo(() => mergedPlayerRows.filter(row => analyticsPlayerIdentity(row, rosterById).needsReview), [mergedPlayerRows, rosterById]);
   const opponentOptions = useMemo(() => {
     const names = new Map<string, string>();
     for (const match of matches) {
@@ -311,15 +314,16 @@ export default function AnalyticsPage() {
       if (!match || !supportsObjectiveTime(match.mode)) return;
       const seconds = objectiveSeconds(row);
       if (seconds == null) return;
-      const name = nickname.trim() || row.players?.nickname || 'Giocatore';
+      const identity = analyticsPlayerIdentity({...row, nickname_resolved: nickname}, rosterById);
+      const name = identity.name;
       const mode = normalizeGameMode(match.mode);
       const normalizedName = name.toLocaleLowerCase('it-IT');
-      const key = `${row.match_id}::${row.player_id || normalizedName}`;
+      const key = `${row.match_id}::${identity.key}`;
       const alias = `${row.match_id}::${normalizedName}`;
       if (already.has(key) || already.has(alias)) return;
       already.add(key); already.add(alias);
-      const bucket = `${mode}::${row.player_id || normalizedName}`;
-      const item = grouped.get(bucket) || {name, clan:row.players?.clan_name||'Senza clan', mode, playerId:row.player_id||null, total:0, maximum:0, count:0, matchIds:new Set<string>()};
+      const bucket = `${mode}::${identity.key}`;
+      const item = grouped.get(bucket) || {name, clan:identity.clan, mode, playerId:identity.id||null, total:0, maximum:0, count:0, matchIds:new Set<string>()};
       item.total += seconds;
       item.maximum = Math.max(item.maximum,seconds);
       item.count++;
@@ -329,7 +333,7 @@ export default function AnalyticsPage() {
     for (const r of filteredRows) add(r, r.nickname_resolved || r.nickname_raw || r.players?.nickname || '');
     for (const r of filteredStats) add(r, r.players?.nickname || '');
     return [...grouped.values()].sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'it'));
-  }, [matches,filteredRows,filteredStats]);
+  }, [matches,filteredRows,filteredStats,rosterById]);
   const showObjective = filterMode === 'ALL' || supportsObjectiveTime(filterMode);
   const objectiveTotals = useMemo(() => {
     const map = new Map<string,number>();
@@ -402,14 +406,10 @@ export default function AnalyticsPage() {
         filteredRows
           .filter((r) => r.team_side !== "ENEMY" && r.mvp_type)
           .map((r) => ({
-            key:
-              r.nickname_resolved ||
-              r.nickname_raw ||
-              r.players?.nickname ||
-              "MVP non letto",
+            key: analyticsPlayerIdentity(r, rosterById).name,
           })),
       ),
-    [filteredRows],
+    [filteredRows, rosterById],
   );
 
   const clanSummary = useMemo(() => {
@@ -509,19 +509,16 @@ export default function AnalyticsPage() {
         bronze: number;
         wood: number;
         olympic: number;
+        suspectNames: Set<string>;
       }
     >();
     for (const row of filteredRows.filter(item => item.team_side !== "ENEMY")) {
-      const key =
-        row.player_id || row.nickname_resolved || row.nickname_raw || row.id;
+      const identity = analyticsPlayerIdentity(row, rosterById);
+      const key = identity.key;
       const item = grouped.get(key) || {
-        id: row.player_id || "",
-        name:
-          row.nickname_resolved ||
-          row.nickname_raw ||
-          row.players?.nickname ||
-          "Player non letto",
-        clan: row.players?.clan_name || "Senza clan",
+        id: identity.id,
+        name: identity.name,
+        clan: identity.clan,
         kills: 0,
         deaths: 0,
         assists: 0,
@@ -534,12 +531,13 @@ export default function AnalyticsPage() {
         bronze: 0,
         wood: 0,
         olympic: 0,
+        suspectNames: new Set<string>(),
       };
+      if (identity.needsReview) item.suspectNames.add(identity.observedName || 'Collegamento non disponibile');
       item.kills += row.kills || 0;
       item.deaths += row.deaths || 0;
       item.assists += row.assists || 0;
       item.matches.add(row.match_id);
-      if (!item.id && row.player_id) item.id = row.player_id;
       if (row.team_rank) {
         item.rankSum += row.team_rank;
         item.rankCount += 1;
@@ -557,6 +555,8 @@ export default function AnalyticsPage() {
         ...x,
         matchCount: x.matches.size,
         kd: kdRatio(x.kills, x.deaths),
+        needsReview: x.suspectNames.size > 0,
+        observedNames: [...x.suspectNames],
         avgRank: x.rankCount ? (x.rankSum / x.rankCount).toFixed(1) : "-",
       }))
       .sort(
@@ -570,7 +570,7 @@ export default function AnalyticsPage() {
           b.assists - a.assists ||
           b.kills - a.kills,
       );
-  }, [filteredRows]);
+  }, [filteredRows, rosterById]);
 
   // FIX31G: ripristina le classifiche visibili senza costringere ad aprire "Analisi avanzate".
   // Le tre graduatorie sono indipendenti: un MVP non deve sparire solo perche' ha poche medaglie.
@@ -607,6 +607,7 @@ export default function AnalyticsPage() {
           mvp: number;
           rankSum: number;
           rankCount: number;
+          suspectNames: Set<string>;
         }
       >
     >();
@@ -617,18 +618,14 @@ export default function AnalyticsPage() {
         filterMap === "ALL"
           ? "Tutte le mappe"
           : (match?.map_name || "Mappa non letta").trim();
-      const playerKey =
-        row.player_id || row.nickname_resolved || row.nickname_raw || row.id;
+      const identity = analyticsPlayerIdentity(row, rosterById);
+      const playerKey = identity.key;
       if (!grouped.has(mapName)) grouped.set(mapName, new Map());
       const mapPlayers = grouped.get(mapName)!;
       const item = mapPlayers.get(playerKey) || {
-        id: row.player_id || "",
-        name:
-          row.nickname_resolved ||
-          row.nickname_raw ||
-          row.players?.nickname ||
-          "Player non letto",
-        clan: row.players?.clan_name || "Senza clan",
+        id: identity.id,
+        name: identity.name,
+        clan: identity.clan,
         matches: new Set<string>(),
         wins: new Set<string>(),
         kills: 0,
@@ -637,7 +634,9 @@ export default function AnalyticsPage() {
         mvp: 0,
         rankSum: 0,
         rankCount: 0,
+        suspectNames: new Set<string>(),
       };
+      if (identity.needsReview) item.suspectNames.add(identity.observedName || 'Collegamento non disponibile');
       item.matches.add(row.match_id);
       if (match?.result === "WIN") item.wins.add(row.match_id);
       item.kills += row.kills || 0;
@@ -670,6 +669,7 @@ export default function AnalyticsPage() {
                 (item.kills / Math.max(matchCount, 1)) * 0.35);
             return {
               ...item,
+              needsReview: item.suspectNames.size > 0,
               matchCount,
               winCount: wins,
               wr,
@@ -693,7 +693,7 @@ export default function AnalyticsPage() {
       })
       .filter((entry) => entry.best)
       .sort((a, b) => a.mapName.localeCompare(b.mapName));
-  }, [filteredRows, matches, filterMap]);
+  }, [filteredRows, matches, filterMap, rosterById]);
 
   function PieCard({ title, slices }: { title: string; slices: PieSlice[] }) {
     const [selected, setSelected] = useState<string>("");
@@ -743,10 +743,11 @@ export default function AnalyticsPage() {
     const matchById = new Map(matches.map((match) => [match.id, match]));
     const grouped = new Map<string, { player: string; clan: string; matches: Set<string>; kills: number; deaths: number; assists: number; mvp: number; rankSum: number; rankCount: number }>();
     for (const row of selectedRows) {
-      const key = row.player_id || row.nickname_resolved || row.nickname_raw || row.id;
+      const identity = analyticsPlayerIdentity(row, rosterById);
+      const key = identity.key;
       const item = grouped.get(key) || {
-        player: row.nickname_resolved || row.nickname_raw || row.players?.nickname || "Player non letto",
-        clan: row.players?.clan_name || "Senza clan",
+        player: identity.name,
+        clan: identity.clan,
         matches: new Set<string>(), kills: 0, deaths: 0, assists: 0, mvp: 0, rankSum: 0, rankCount: 0,
       };
       item.matches.add(row.match_id);
@@ -788,8 +789,11 @@ export default function AnalyticsPage() {
         DATA: match ? new Date(match.match_date).toLocaleString("it-IT") : "",
         MODALITA: match?.mode || "",
         MAPPA: match?.map_name || "",
-        PLAYER: row.nickname_resolved || row.nickname_raw || row.players?.nickname || "",
-        CLAN: row.players?.clan_name || "",
+        PLAYER: analyticsPlayerIdentity(row, rosterById).name,
+        NICKNAME_LETTO: row.nickname_resolved || row.nickname_raw || "",
+        PROFILO_ID: analyticsPlayerIdentity(row, rosterById).id,
+        ASSOCIAZIONE_DA_VERIFICARE: analyticsPlayerIdentity(row, rosterById).needsReview ? "SI" : "NO",
+        CLAN: analyticsPlayerIdentity(row, rosterById).clan,
         TEMPO_OBIETTIVO: supportsObjectiveTime(match?.mode) && objectiveSeconds(row) !== null ? formatObjectiveDuration(objectiveSeconds(row)!) : "",
         KILL: row.kills,
         DEATH: row.deaths,
@@ -1030,6 +1034,7 @@ export default function AnalyticsPage() {
 
       {/* FIX31G: classifiche e grafici visibili subito sotto la panoramica. */}
       <section className="ak31g-highlight top-gap" aria-label="Migliori giocatori e MVP">
+        {inconsistentRows.length > 0 && <div className="notice ak31i-identity-notice" role="status">⚠ <b>{inconsistentRows.length} righe</b> con nickname acquisito diverso dal profilo collegato. Le classifiche mostrano il nome del profilo associato al <code>player_id</code>; verifica i collegamenti dalle partite originali. Nessuna associazione è stata modificata automaticamente.</div>}
         <div className="ak31g-highlight-title">
           <div><p className="eyebrow">PRESTAZIONI · CLASSIFICHE</p><h2>🏆 Migliori giocatori AK47DX</h2>
             <p className="muted">MVP, Kill e K/D calcolati dalle partite con statistiche, secondo i filtri selezionati. Gli incontri storici senza scoreboard non generano MVP inventati.</p>
@@ -1052,6 +1057,7 @@ export default function AnalyticsPage() {
                     {player.id ? <a href={`/players/${player.id}`} title={`Apri profilo ${player.name}`}>{player.name}</a> : <strong>{player.name}</strong>}
                     <div className="ak31g-bar-track"><i style={{ width: `${Math.max(4, Number(player[group.field]) / maxValue * 100)}%` }} /></div>
                     <small>{player.matchCount} partite · {player.clan}</small>
+                    {player.needsReview && <small className="ak31i-identity-warning" title={`Nickname acquisiti: ${player.observedNames.join(', ')}`}>⚠ Nickname acquisito diverso dal profilo collegato · da verificare</small>}
                   </div>
                   <b>{player[group.field]}</b>
                 </div>)}
@@ -1307,6 +1313,7 @@ export default function AnalyticsPage() {
                     ) : (
                       <b>{player.name}</b>
                     )}
+                    {player.needsReview && <span className="ak31i-identity-warning" title="Controllare l'associazione nella partita originale"> ⚠ da verificare</span>}
                   </td>
                   <td>{player.clan}</td>
                   <td>{player.matchCount}</td>
@@ -1406,10 +1413,9 @@ export default function AnalyticsPage() {
                         <b>{p.name}</b>
                       </a>
                     ) : (
-                      <a href={`/players?search=${encodeURIComponent(p.name)}`}>
-                        <b>{p.name}</b>
-                      </a>
+                      <b>{p.name}</b>
                     )}
+                    {p.needsReview && <span className="ak31i-identity-warning"> ⚠ da verificare</span>}
                   </td>
                   <td>{p.clan}</td>
                   <td>{p.matchCount}</td>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { kdRatio, winRate, normalizeGameMode, modeLabel } from "@/lib/statistics";
+import { normalizeAnalyticsNickname } from "@/lib/analyticsPlayerIdentity";
 import type { Player, PlayerSnapshot } from "@/lib/types";
 
 type StatRow = {
@@ -162,6 +163,15 @@ export default function PlayerProfilePage() {
     };
   }, [stats, boardRows]);
 
+  const nicknameDiscrepancies = useMemo(() => {
+    if (!player) return [];
+    const expected = normalizeAnalyticsNickname(player.nickname || '');
+    return boardRows.filter(row => {
+      const observed = String(row.nickname_resolved || row.nickname_raw || '').trim();
+      return Boolean(observed && normalizeAnalyticsNickname(observed) !== expected);
+    });
+  }, [player, boardRows]);
+
   const objectiveByMode = useMemo(() => {
     const supported = ['POSTAZIONE','DOMINIO','CONTROLLO'];
     const byMode = new Map<string,{total:number; count:number; maximum:number}>();
@@ -221,6 +231,7 @@ export default function PlayerProfilePage() {
 
       {player && (
         <>
+          {nicknameDiscrepancies.length > 0 && <div className="notice top-gap ak31i-identity-notice" role="status">⚠ In {nicknameDiscrepancies.length} righe dello scoreboard il nickname acquisito non coincide con questo profilo ({player.nickname}). Controlla l'importazione delle partite: questi collegamenti non sono stati modificati automaticamente.</div>}
           <section className="grid grid-4 top-gap">
             <div className="kpi kpi-glow">
               <span>Partite</span>

@@ -1,3 +1,7 @@
+## UPDATE FIX31I
+
+Se non hai ancora caricato FIX31F/G/H, usa la ZIP FIX31I completa invece delle patch intermedie. Dopo le migrazioni DB richieste dalla tua versione precedente (vedere README FIX31F e FIX31H), FIX31I non necessita nuovi script SQL. Esegui `npm ci --legacy-peer-deps`, `npm run test:fix31i`, `npm run build`, poi commit/push su main. Vedi README_FIX31I_PROFILI_STATISTICHE.md.
+
 # AGGIORNAMENTO FIX31H — LEGGERE PRIMA
 
 Seguire `README_FIX31H_TORNEO_PUBBLICO_ELIMINAZIONE.md`. Contiene gli script SQL richiesti e i comandi di test/deploy aggiornati; le istruzioni FIX28–FIX30 sotto sono mantenute solo come archivio.

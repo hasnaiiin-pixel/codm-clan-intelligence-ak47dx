@@ -3872,3 +3872,8 @@ select.pro-select {
 .ak31h-cal-lane:nth-child(2){border-color:#a47646}.ak31h-cal-lane:last-child{border-color:#baa25d}
 .ak31h-cal-lane h3{font-size:1.07rem;margin:0 0 12px;text-align:left}
 @media(max-width:680px){.ak31h-lane{padding:9px}.ak31h-lane-title{flex-wrap:wrap}.ak31h-round{flex-basis:min(84vw,310px)}.ak31h-public-choice{align-items:stretch}.ak31h-choice-options{width:100%}.ak31h-choice-options button{flex:1 1 140px}.ak31h-public-settings-actions>*{width:100%!important;flex:1 1 100%!important}.ak31h-match-details span{font-size:.68rem}}
+
+/* FIX31I - Auditing nicknames OCR that disagree with the linked roster profile. */
+.ak31i-identity-notice{border:1px solid #99702c;background:#322918;color:#ffe6a0;margin-bottom:12px;padding:12px;border-radius:12px;font-size:.87rem;line-height:1.5}
+.ak31i-identity-notice code{background:#543919;border-radius:4px;padding:1px 4px;color:#ffe6a0}
+.ak31i-identity-warning{display:block;font-size:.71rem;line-height:1.4;color:#ffd081;margin-top:3px;overflow-wrap:anywhere}
