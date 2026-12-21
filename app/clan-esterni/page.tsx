@@ -17,20 +17,20 @@ type ContactDraft = { id?:string; name:string; nickname:string; role_name:string
 type RosterDraft = { id?:string; name:string; difficulty:number; notes:string };
 type PlayerDraft = { id?:string; nickname:string; uid_codm:string; role_name:string; notes:string };
 const emptyContact = (priority:number):ContactDraft => ({name:'',nickname:'',role_name:'',priority,availability:'',notes:'',phone:''});
-const emptyRoster = ():RosterDraft => ({name:'',difficulty:3,notes:''});
+const emptyRoster = ():RosterDraft => ({name:'',difficulty:1,notes:''});
 const emptyPlayer = ():PlayerDraft => ({nickname:'',uid_codm:'',role_name:'',notes:''});
-const difficultyLabels = ['Da valutare','Facile','Normale','Difficile','Molto difficile','Élite'];
+const difficultyLabels = ['Da valutare','Normale','Intermedio','Difficile'];
+const safeDifficulty=(raw:number)=>Math.max(0,Math.min(3,Number(raw)||0));
 const messageForScrim = (clan:string) => `Ciao, siamo AK47DX. Vorremmo organizzare una SCRIM amichevole contro ${clan}. Siete disponibili? Possiamo concordare data, ora, mappe e modalità.`;
 // FIX31J Import: un formato CSV/XLSX per clan, difficoltà e primo numero WhatsApp.
 type ClanImportRow = { name:string; difficulty:number; phone:string; referent:string; note:string; signal:string };
 function parseDifficulty(raw:string):number {
   const val=String(raw||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   if (['','?','da valutare','mai giocato','non valutato','sconosciuto','ignoto'].includes(val)) return 0;
-  if (['facile','verde','green','1','🟩'].includes(val)) return 1;
-  if (['normale','medio','media','giallo','yellow','2','🟨'].includes(val)) return 2;
+  if (['facile','verde','green','1','🟩','basso'].includes(val)) return 1;
+  if (['normale','medio','media','intermedio','giallo','yellow','2','🟨'].includes(val)) return 2;
   if (['difficile','rosso','red','3','🟥'].includes(val)) return 3;
-  if (['molto difficile','4'].includes(val)) return 4;
-  if (['elite','5'].includes(val)) return 5;
+  if (['molto difficile','4','elite','5'].includes(val)) return 3;
   throw new Error(`Difficoltà non riconosciuta: "${raw}"`);
 }
 function importKey(raw:string):string {
@@ -98,7 +98,7 @@ function Input({label,value,onChange,placeholder='',type='text'}:{label:string;v
 }
 function Difficulty({label,value,onChange,min=0}:{label:string;value:number;onChange:(v:number)=>void;min?:number}) {
   return <label className="ak31j-field"><span>{label}</span><select className="select" value={value} onChange={e=>onChange(Number(e.target.value))}>
-    {[0,1,2,3,4,5].filter(n=>n>=min).map(n=><option key={n} value={n}>{n} · {difficultyLabels[n]}</option>)}
+    {[0,1,2,3].filter(n=>n>=min).map(n=><option key={n} value={n}>{difficultyLabels[n]}</option>)}
   </select></label>;
 }
 function ScrimPriority({value,onChange}:{value:number;onChange:(v:number)=>void}) {
@@ -110,7 +110,17 @@ function ScrimPriority({value,onChange}:{value:number;onChange:(v:number)=>void}
 
 export default function ExternalClanDirectory() {
   const auth=useCodmAuth();
-  const [rights,setRights]=useState({view_contacts:false,edit_contacts:false,view_phone:false});
+  const [rights,setRights]=useState({view_contacts:false,edit_contacts:false,view_phone:false,manage_access:false});
+  const [accessRows,setAccessRows]=useState<Array<{user_id:string;email:string;view_contacts:boolean;edit_contacts:boolean;view_phone:boolean}>>([]);
+  const [accessEmail,setAccessEmail]=useState('');
+  const [accessView,setAccessView]=useState(true);
+  const [accessEdit,setAccessEdit]=useState(false);
+  const [accessPhone,setAccessPhone]=useState(false);
+  const [accessOpen,setAccessOpen]=useState(false);
+  const [availabilityFilter,setAvailabilityFilter]=useState('ALL');
+  const [availabilitySearch,setAvailabilitySearch]=useState('');
+  const [logoUploading,setLogoUploading]=useState(false);
+  const [detailTab,setDetailTab]=useState<'overview'|'contacts'|'rosters'|'players'>('overview');
   const [clans,setClans]=useState<ExternalClan[]>([]);
   const [selectedId,setSelectedId]=useState('');
   const [contacts,setContacts]=useState<Contact[]>([]);
@@ -137,7 +147,7 @@ export default function ExternalClanDirectory() {
   const [importUpdateExisting,setImportUpdateExisting]=useState(false);
 
   const canView=!!auth.user && !!rights.view_contacts;
-  const canEdit=canView && auth.canWrite && rights.edit_contacts;
+  const canEdit=canView && rights.edit_contacts;
   const canPhone=canView && rights.view_phone;
   const selected=clans.find(c=>c.id===selectedId);
   const activeContacts=contacts.filter(c=>!c.archived).sort((a,b)=>a.priority-b.priority || a.name.localeCompare(b.name));
@@ -172,18 +182,57 @@ export default function ExternalClanDirectory() {
   },[selectedId,canPhone]);
 
   useEffect(()=>{
-    if(!auth.user?.id){setRights({view_contacts:false,edit_contacts:false,view_phone:false});return;}
+    if(!auth.user?.id||!auth.clanId){setRights({view_contacts:false,edit_contacts:false,view_phone:false,manage_access:false});return;}
     let alive=true;
-    void supabase.rpc('ak_rubrica_my_permissions').then(({data,error})=>{
+    void supabase.rpc('ak31l_my_access',{p_clan:auth.clanId}).then(({data,error})=>{
       if(!alive)return;
-      if(error){setMessage(error.message);return;}
-      setRights({view_contacts:Boolean((data as any)?.view_contacts),edit_contacts:Boolean((data as any)?.edit_contacts),view_phone:Boolean((data as any)?.view_phone)});
+      if(error){setMessage('Permessi rubrica esterna non disponibili: esegui SQL FIX31L. '+error.message);return;}
+      const flags=(data||{}) as Record<string,boolean>;
+      setRights({view_contacts:!!flags.view_contacts,edit_contacts:!!flags.edit_contacts,view_phone:!!flags.view_phone,manage_access:!!flags.manage_access});
     });
     return ()=>{alive=false};
-  },[auth.user?.id]);
+  },[auth.user?.id,auth.clanId]);
+  const loadAccess=useCallback(async()=>{
+    if(!rights.manage_access||!auth.clanId)return;
+    const {data,error}=await supabase.rpc('ak31l_access_list',{p_clan:auth.clanId});
+    if(error){setMessage(error.message);return;}
+    setAccessRows((data||[]) as typeof accessRows);
+  },[rights.manage_access,auth.clanId]);
+  useEffect(()=>{if(accessOpen&&rights.manage_access)void loadAccess();},[accessOpen,rights.manage_access,loadAccess]);
+  async function saveAccess(){
+    if(!rights.manage_access||!auth.clanId||!accessEmail.trim()||busy)return;
+    setBusy(true);
+    const {error}=await supabase.rpc('ak31l_access_save',{p_clan:auth.clanId,p_email:accessEmail.trim(),p_view:accessView,p_edit:accessEdit,p_phone:accessPhone});
+    setBusy(false);
+    if(error)return setMessage(error.message);
+    setAccessEmail('');setMessage('Autorizzazioni Rubrica Clan Esterni aggiornate.');await loadAccess();
+  }
+  async function revokeAccess(userId:string){
+    if(!rights.manage_access||!auth.clanId||!window.confirm('Revocare l’accesso alla Rubrica Clan Esterni?'))return;
+    const {error}=await supabase.rpc('ak31l_access_revoke',{p_clan:auth.clanId,p_user:userId});
+    if(error)return setMessage(error.message);
+    await loadAccess();setMessage('Accesso revocato.');
+  }
+  async function uploadLogo(file:File|undefined){
+    if(!file||!selected||!auth.clanId||!canEdit)return;
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type))return setMessage('Logo: usa PNG, JPG o WEBP.');
+    if(file.size>2_000_000)return setMessage('Logo troppo grande: massimo 2 MB.');
+    setLogoUploading(true);setMessage('Caricamento logo…');
+    try{
+      const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+      const path=`${auth.clanId}/${selected.id}/${crypto.randomUUID()}.${ext}`;
+      const {error}=await supabase.storage.from('ak-external-clan-logos').upload(path,file,{contentType:file.type,upsert:false});
+      if(error)throw new Error(error.message);
+      const url=supabase.storage.from('ak-external-clan-logos').getPublicUrl(path).data.publicUrl;
+      const saved=await supabase.from('ak_ext_clans').update({logo_url:url}).eq('id',selected.id);
+      if(saved.error)throw new Error(saved.error.message);
+      setClanDraft(d=>({...d,logo_url:url}));await loadClans();setMessage('Logo aggiornato.');
+    }catch(error){setMessage(error instanceof Error?error.message:'Caricamento logo non riuscito.');}
+    finally{setLogoUploading(false);}
+  }
   useEffect(()=>{if(canView)void loadClans();},[canView,loadClans]);
   useEffect(()=>{if(canView)void loadDetails();},[canView,loadDetails]);
-  useEffect(()=>{setEditingClan(false);setContactDraft(null);setRosterDraft(null);setPlayerDraft(null);},[selectedId]);
+  useEffect(()=>{setEditingClan(false);setContactDraft(null);setRosterDraft(null);setPlayerDraft(null);setDetailTab('overview');},[selectedId]);
 
   async function run(action:()=>Promise<void>){
     if(!canEdit||busy)return;
@@ -218,35 +267,40 @@ export default function ExternalClanDirectory() {
     }catch(error){setMessage(error instanceof Error?error.message:'Importazione non riuscita. Controlla la migrazione SQL dedicata.');}
     finally{setBusy(false);}
   }
-  const visibleClans=useMemo(()=>clans.filter(c=>(showArchived||!c.archived)&&`${c.name} ${c.tag} ${c.notes}`.toLowerCase().includes(filter.toLowerCase())&&(difficultyFilter==='ALL'||String(c.difficulty)===difficultyFilter)).sort((a,b)=>order==='difficulty'?b.difficulty-a.difficulty||a.name.localeCompare(b.name):order==='priority'?a.scrim_priority-b.scrim_priority||a.name.localeCompare(b.name):a.name.localeCompare(b.name)),[clans,showArchived,filter,difficultyFilter,order]);
+  const visibleClans=useMemo(()=>clans.filter(c=>(showArchived||!c.archived)&&`${c.name} ${c.tag} ${c.notes} ${c.availability}`.toLowerCase().includes(filter.toLowerCase())&&(difficultyFilter==='ALL'||String(safeDifficulty(c.difficulty))===difficultyFilter)&&(availabilityFilter==='ALL'||(availabilityFilter==='YES'?!!c.availability.trim():!c.availability.trim()))&&c.availability.toLowerCase().includes(availabilitySearch.toLowerCase())).sort((a,b)=>order==='difficulty'?b.difficulty-a.difficulty||a.name.localeCompare(b.name):order==='priority'?a.scrim_priority-b.scrim_priority||a.name.localeCompare(b.name):a.name.localeCompare(b.name)),[clans,showArchived,filter,difficultyFilter,availabilityFilter,availabilitySearch,order]);
   const overview=useMemo(()=>({active:clans.filter(c=>!c.archived).length,easy:clans.filter(c=>!c.archived&&c.difficulty===1).length,medium:clans.filter(c=>!c.archived&&c.difficulty===2).length,hard:clans.filter(c=>!c.archived&&c.difficulty>=3).length,unknown:clans.filter(c=>!c.archived&&c.difficulty===0).length}),[clans]);
-  const levelName=(n:number)=>difficultyLabels[n]||difficultyLabels[0];
+  const levelName=(n:number)=>difficultyLabels[safeDifficulty(n)]||difficultyLabels[0];
   const levelClass=(n:number)=>n===1?'easy':n===2?'medium':n>=3?'hard':'unknown';
   if(auth.loading)return <main className="container top-gap"><section className="card">Caricamento autorizzazioni…</section></main>;
   if(!auth.user)return <main className="container top-gap"><section className="card"><h1>Rubrica Clan Esterni</h1><p>Accedi per visualizzare i clan avversari e i contatti.</p><a className="btn" href="/login">Accedi</a></section></main>;
   if(!canView)return <main className="container top-gap"><section className="card"><h1>Rubrica Clan Esterni riservata</h1><p>Il tuo account non è autorizzato alla visualizzazione della Rubrica. Richiedi l'accesso allo staff.</p></section></main>;
 
   return <main className="container top-gap ak31j-page">
-    <header className="ak31j-hero ak31k-hero">
-      <div className="ak31k-hero-body"><span className="ak31j-kicker">AK47DX · OPPONENT INTELLIGENCE · FIX31K</span><h1>Clan Esterni <em>HQ</em></h1><p>La tua centrale operativa per scegliere avversari, organizzare SCRIM e gestire referenti, roster e giocatori.</p>
-        <div className="ak31k-hero-actions"><a className="btn" href="/events">＋ Organizza SCRIM</a><a className="btn secondary" href="/analytics/team">↗ Statistiche team</a></div>
-      </div>
-      <div className="ak31k-hero-mark" aria-hidden="true"><span>AK</span><strong>47DX</strong><small>CLAN INTELLIGENCE</small></div>
+    <header className="ak31l-head">
+      <div className="ak31l-head-copy"><span className="ak31j-kicker">AK47DX · AREA RISERVATA · RUBRICA</span><h1>🌐 Rubrica Clan Esterni</h1><p>Contatti, referenti e roster per organizzare le SCRIM. Un'unica rubrica, come quella dei nostri giocatori.</p></div>
+      <div className="ak31l-head-actions"><a className="btn small secondary" href="/rubrica">📇 Rubrica AK47DX</a><a className="btn small secondary" href="/events">📅 Eventi</a>{rights.manage_access&&<button className="btn small" onClick={()=>setAccessOpen(v=>!v)}>{accessOpen?'Chiudi permessi':'🔐 Gestione accessi'}</button>}</div>
     </header>
-    <div className="ak31k-overview" aria-label="Panoramica clan esterni">
-      <div className="ak31k-metric"><span>CLAN ATTIVI</span><b>{overview.active}</b><small>Avversari in rubrica</small></div>
-      <div className="ak31k-metric easy"><span>FACILE</span><b>{overview.easy}</b><small>Livello 1</small></div>
-      <div className="ak31k-metric medium"><span>NORMALE</span><b>{overview.medium}</b><small>Livello 2</small></div>
-      <div className="ak31k-metric hard"><span>DIFFICILE+</span><b>{overview.hard}</b><small>Livelli 3–5</small></div>
-      <div className="ak31k-metric unknown"><span>DA VALUTARE</span><b>{overview.unknown}</b><small>Non classificati</small></div>
-    </div>
+    <div className="ak31l-counters"><span><b>{overview.active}</b> clan</span><span className="easy"><b>{overview.easy}</b> normale</span><span className="medium"><b>{overview.medium}</b> intermedio</span><span className="hard"><b>{overview.hard}</b> difficile</span><span><b>{overview.unknown}</b> da valutare</span></div>
+    {accessOpen&&rights.manage_access&&<section className="card ak31l-access">
+      <div className="ak31j-section-title"><div><h2>🔐 Permessi Rubrica Clan Esterni</h2><p className="muted">Indipendenti dalla Rubrica AK47DX. Solo l'owner gestisce gli accessi.</p></div></div>
+      <div className="ak31l-access-grid">
+        <label className="ak31j-field"><span>Email account registrato</span><input className="input" type="email" value={accessEmail} placeholder="email@esempio.it" onChange={e=>setAccessEmail(e.target.value)}/></label>
+        <label><input type="checkbox" checked={accessView} onChange={e=>{setAccessView(e.target.checked);if(!e.target.checked){setAccessEdit(false);setAccessPhone(false);}}}/> Vedere clan e roster</label>
+        <label><input type="checkbox" checked={accessEdit} disabled={!accessView} onChange={e=>setAccessEdit(e.target.checked)}/> Modificare clan, referenti e roster (staff)</label>
+        <label><input type="checkbox" checked={accessPhone} disabled={!accessView} onChange={e=>setAccessPhone(e.target.checked)}/> Vedere numeri WhatsApp</label>
+        <button className="btn small" disabled={busy||!accessEmail.trim()} onClick={()=>void saveAccess()}>Salva autorizzazioni</button>
+      </div>
+      <div className="ak31l-access-list">{accessRows.map(a=><div className="ak31l-access-entry" key={a.user_id}><span><b>{a.email}</b><small>{[a.view_contacts?'Vede rubrica':'Non vede rubrica',a.edit_contacts?'Modifica':'Solo lettura',a.view_phone?'Numeri visibili':'Numeri nascosti'].join(' · ')}</small></span><button className="btn small secondary" onClick={()=>{setAccessEmail(a.email);setAccessView(a.view_contacts);setAccessEdit(a.edit_contacts);setAccessPhone(a.view_phone);}}>Modifica</button><button className="btn small danger" onClick={()=>void revokeAccess(a.user_id)}>Revoca</button></div>)}</div>
+    </section>}
     {message&&<div className="ak31j-status" role="status">{message}</div>}
-    <div className="ak31j-layout">
+    <div className="ak31j-layout ak31l-layout">
       <section className="card ak31j-clan-list">
-        <div className="ak31k-list-heading"><div><span className="ak31j-kicker">ARCHIVIO AVVERSARI</span><h2>Clan <small>{visibleClans.length}</small></h2></div><span className="ak31k-record-count">{overview.active} attivi</span></div>
+        <div className="ak31k-list-heading"><div><span className="ak31j-kicker">RUBRICA CONTATTI</span><h2>Elenco clan <small>{visibleClans.length}</small></h2></div><span className="ak31k-record-count">{visibleClans.length} risultati</span></div>
         <label className="ak31j-field"><span>Cerca clan</span><input className="input" aria-label="Cerca clan" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="🔎 Cerca per nome, tag o note…" /></label>
         <div className="ak31k-list-filters">
-          <label><span>Livello</span><select className="select" value={difficultyFilter} onChange={e=>setDifficultyFilter(e.target.value)}><option value="ALL">Tutti</option>{[0,1,2,3,4,5].map(n=><option key={n} value={String(n)}>{levelName(n)}</option>)}</select></label>
+          <label><span>Difficoltà</span><select className="select" value={difficultyFilter} onChange={e=>setDifficultyFilter(e.target.value)}><option value="ALL">Tutti i livelli</option>{[0,1,2,3].map(n=><option key={n} value={String(n)}>{levelName(n)}</option>)}</select></label>
+          <label><span>Disponibilità</span><select className="select" value={availabilityFilter} onChange={e=>setAvailabilityFilter(e.target.value)}><option value="ALL">Tutte</option><option value="YES">Disponibilità indicata</option><option value="NO">Da concordare</option></select></label>
+          <label><span>Giorno / orario</span><input className="input" value={availabilitySearch} onChange={e=>setAvailabilitySearch(e.target.value)} placeholder="Es. lunedì, 22:00…"/></label>
           <label><span>Ordina</span><select className="select" value={order} onChange={e=>setOrder(e.target.value as 'name'|'difficulty'|'priority')}><option value="name">Nome A–Z</option><option value="difficulty">Più difficili</option><option value="priority">Priorità SCRIM</option></select></label>
         </div>
         {canEdit&&<section className="ak31j-import">
@@ -267,32 +321,40 @@ export default function ExternalClanDirectory() {
         </section>}
         <label className="ak31j-check"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/> Mostra archiviati</label>
         {canEdit&&<form className="ak31j-inline" onSubmit={e=>{e.preventDefault();if(!newClan.trim())return;void run(async()=>{
-          errorOf(await supabase.from('ak_ext_clans').insert({clan_id:auth.clanId,name:newClan.trim()}).select('id').single().then(r=>{if(r.data)setSelectedId(r.data.id);return r;}));setNewClan('');
+          errorOf(await supabase.from('ak_ext_clans').insert({clan_id:auth.clanId,name:newClan.trim(),difficulty:1}).select('id').single().then(r=>{if(r.data)setSelectedId(r.data.id);return r;}));setNewClan('');
         });}}><input className="input" placeholder="Nome nuovo clan" value={newClan} onChange={e=>setNewClan(e.target.value)} required minLength={2}/><button className="btn small" disabled={busy}>+ Aggiungi</button></form>}
         <div className="ak31j-scroll ak31k-clan-scroll">{visibleClans.map(c=><button type="button" aria-pressed={selectedId===c.id} className={`ak31j-clan-button ak31k-clan-button ${selectedId===c.id?'active':''}`} key={c.id} onClick={()=>setSelectedId(c.id)}>
-          <span className="ak31k-avatar" aria-hidden="true">{c.name.slice(0,2).toUpperCase()}</span><span className="ak31k-clan-text"><b>{c.name}</b><small>{c.tag||'CLAN AVVERSARIO'}{c.archived?' · Archiviato':''}</small></span><span className={`ak31k-diff ${levelClass(c.difficulty)}`}>{levelName(c.difficulty)}</span>
+          <span className="ak31k-avatar" aria-hidden="true">{c.logo_url?<img src={c.logo_url} alt=""/>:c.name.slice(0,2).toUpperCase()}</span><span className="ak31k-clan-text"><b>{c.name}</b><small>{c.availability||'Disponibilità da concordare'}{c.archived?' · Archiviato':''}</small>{c.notes&&<small className="ak31l-note-preview">📝 {c.notes}</small>}</span><span className={`ak31k-diff ${levelClass(c.difficulty)}`}>{levelName(c.difficulty)}</span>
         </button>)}{!visibleClans.length&&<p className="muted">Nessun clan corrisponde ai filtri.</p>}</div>
       </section>
       <div className="ak31j-content">{selected&&<>
-        <section className="card ak31k-clan-profile">
+        <nav className="ak31l-tabs" aria-label="Sezioni rubrica clan esterno">{[
+          {id:'overview',text:'Scheda e contatti'},{id:'contacts',text:`Referenti (${activeContacts.length})`},
+          {id:'rosters',text:`Roster (${rosters.filter(r=>!r.archived).length})`},{id:'players',text:`Giocatori (${players.filter(p=>!p.archived).length})`}
+        ].map(t=><button type="button" className={detailTab===t.id?'active':''} aria-current={detailTab===t.id?'page':undefined} key={t.id} onClick={()=>setDetailTab(t.id as typeof detailTab)}>{t.text}</button>)}</nav>
+        {detailTab==='overview'&&<section className="card ak31k-clan-profile">
           <div className="ak31k-profile-heading"><div className="ak31k-profile-avatar">{selected.logo_url?<img src={selected.logo_url} alt={`Logo ${selected.name}`} />:<span>{selected.name.slice(0,2).toUpperCase()}</span>}</div><div className="ak31j-section-title"><div><span className="ak31j-kicker">SCHEDA AVVERSARIO · AK47DX</span><h2>{selected.name}</h2><span className={`ak31k-diff ${levelClass(selected.difficulty)}`}>{levelName(selected.difficulty)}</span></div><div className="ak31j-actions">
             {canEdit&&<button type="button" className="btn small secondary" onClick={()=>{setClanDraft({...selected});setEditingClan(true);}}>Modifica</button>}
             {canEdit&&<button type="button" className="btn small secondary" disabled={busy} onClick={()=>{if(!ok(`${selected.archived?'Ripristinare':'Archiviare'} ${selected.name}?`))return;void run(async()=>errorOf(await supabase.from('ak_ext_clans').update({archived:!selected.archived}).eq('id',selected.id)));}}>{selected.archived?'Ripristina':'Archivia'}</button>}
           </div></div></div>
-          <div className="ak31j-pills ak31k-profile-pills"><span>Difficoltà <b>{selected.difficulty===0?'Da valutare':`${selected.difficulty}/5`}</b></span><span>Priorità SCRIM <b>{selected.scrim_priority}/5</b></span><span>Roster <b>{rosters.filter(x=>!x.archived).length}</b></span></div>
-          {selected.availability&&<p><b>Disponibilità:</b> {selected.availability}</p>}{selected.notes&&<p className="muted">{selected.notes}</p>}
-          <a className="btn small secondary" href={`/events?ak31j_opponent=${encodeURIComponent(selected.name)}`}>📅 Crea SCRIM con questo clan</a>
+          <div className="ak31j-pills ak31k-profile-pills"><span>Difficoltà <b>{levelName(selected.difficulty)}</b></span><span>Priorità SCRIM <b>{selected.scrim_priority}/5</b></span><span>Roster <b>{rosters.filter(x=>!x.archived).length}</b></span></div>
+          <div className="ak31l-profile-actions">
+            {canPhone&&activeContacts.some(c=>phones[c.id])?<a className="btn ak31l-whatsapp" target="_blank" rel="noopener noreferrer" href={whatsappUrl(phones[activeContacts.find(c=>phones[c.id])!.id],messageForScrim(selected.name))}>💬 WhatsApp · Contatta subito</a>:<span className="ak31l-phone-hint">{canPhone?'Inserisci un referente con numero WhatsApp per contattarlo':'Numeri riservati allo staff autorizzato'}</span>}
+            <a className="btn small secondary" href={`/events?ak31j_opponent=${encodeURIComponent(selected.name)}`}>📅 Crea SCRIM</a>
+          </div>
+          <div className="ak31l-info"><div><b>🕘 Disponibilità</b><p>{selected.availability||'Da concordare'}</p></div><div><b>📝 Note sul clan</b><p>{selected.notes||'Nessuna nota inserita'}</p></div></div>
+          {canEdit&&<label className="ak31l-upload-logo"><span>{logoUploading?'Caricamento logo…':'📷 Carica o sostituisci logo del clan (PNG/JPG/WEBP, max 2 MB)'}</span><input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoUploading||busy} onChange={e=>{void uploadLogo(e.target.files?.[0]);e.target.value='';}}/></label>}
           {editingClan&&canEdit&&<form className="ak31j-form" onSubmit={e=>{e.preventDefault();void run(async()=>{
             errorOf(await supabase.from('ak_ext_clans').update({name:clanDraft.name?.trim(),tag:clanDraft.tag||'',difficulty:clanDraft.difficulty,scrim_priority:clanDraft.scrim_priority,availability:clanDraft.availability||'',notes:clanDraft.notes||'',logo_url:clanDraft.logo_url||''}).eq('id',selected.id));setEditingClan(false);
           });}}>
             <Input label="Nome" value={clanDraft.name||''} onChange={v=>setClanDraft(d=>({...d,name:v}))}/><Input label="Tag" value={clanDraft.tag||''} onChange={v=>setClanDraft(d=>({...d,tag:v}))}/>
             <Difficulty label="Difficoltà" value={clanDraft.difficulty??0} onChange={v=>setClanDraft(d=>({...d,difficulty:v}))}/><ScrimPriority value={clanDraft.scrim_priority??3} onChange={v=>setClanDraft(d=>({...d,scrim_priority:v}))}/>
             <Input label="Giorni e orari disponibili" value={clanDraft.availability||''} onChange={v=>setClanDraft(d=>({...d,availability:v}))}/>
-            <Input label="Note" value={clanDraft.notes||''} onChange={v=>setClanDraft(d=>({...d,notes:v}))}/><Input label="URL logo (opzionale)" value={clanDraft.logo_url||''} onChange={v=>setClanDraft(d=>({...d,logo_url:v}))}/>
+            <Input label="Note" value={clanDraft.notes||''} onChange={v=>setClanDraft(d=>({...d,notes:v}))}/>
             <div className="ak31j-actions"><button className="btn small" disabled={busy}>Salva clan</button><button type="button" className="btn small secondary" onClick={()=>setEditingClan(false)}>Annulla</button></div>
           </form>}
-        </section>
-        <section className="card">
+        </section>}
+        {detailTab==='contacts'&&<section className="card">
           <div className="ak31j-section-title"><div><h2>📞 Referenti <small>{activeContacts.length}/5</small></h2><p className="muted">In ordine di priorità. Numeri visibili solo agli autorizzati.</p></div>
             {canEdit&&activeContacts.length<5&&<button type="button" className="btn small" onClick={()=>setContactDraft(emptyContact(nextPriority))}>+ Referente</button>}</div>
           {activeContacts.map((c,index)=><div className="ak31j-entry" key={c.id}>
@@ -322,14 +384,14 @@ export default function ExternalClanDirectory() {
               <Input label="Disponibilità" value={contactDraft.availability} onChange={v=>setContactDraft(d=>d&&({...d,availability:v}))}/><Input label="Note" value={contactDraft.notes} onChange={v=>setContactDraft(d=>d&&({...d,notes:v}))}/></div>
             <div className="ak31j-actions"><button className="btn small" disabled={busy}>Salva referente</button><button type="button" className="btn small secondary" onClick={()=>setContactDraft(null)}>Annulla</button></div>
           </form>}
-        </section>
-        <section className="card"><div className="ak31j-section-title"><div><h2>🛡️ Roster avversari</h2><p className="muted">Numero libero di roster; ogni giocatore può essere assegnato a più squadre.</p></div>
+        </section>}
+        {detailTab==='rosters'&&<section className="card"><div className="ak31j-section-title"><div><h2>🛡️ Roster avversari</h2><p className="muted">Numero libero di roster; ogni giocatore può essere assegnato a più squadre.</p></div>
           {canEdit&&<button type="button" className="btn small" onClick={()=>setRosterDraft(emptyRoster())}>+ Roster</button>}</div>
           {rosterDraft&&canEdit&&<form className="ak31j-form" onSubmit={e=>{e.preventDefault();const d=rosterDraft;void run(async()=>{
             const payload={name:d.name.trim(),difficulty:d.difficulty,notes:d.notes};if(d.id)errorOf(await supabase.from('ak_ext_rosters').update(payload).eq('id',d.id));else errorOf(await supabase.from('ak_ext_rosters').insert({...payload,external_clan_id:selected.id}));setRosterDraft(null);
           });}}><h3>{rosterDraft.id?'Modifica roster':'Nuovo roster'}</h3><div className="ak31j-fields"><Input label="Nome roster *" value={rosterDraft.name} onChange={v=>setRosterDraft(d=>d&&({...d,name:v}))}/><Difficulty label="Difficoltà" value={rosterDraft.difficulty} onChange={v=>setRosterDraft(d=>d&&({...d,difficulty:v}))}/><Input label="Note" value={rosterDraft.notes} onChange={v=>setRosterDraft(d=>d&&({...d,notes:v}))}/></div><div className="ak31j-actions"><button className="btn small" disabled={busy||!rosterDraft.name.trim()}>Salva roster</button><button type="button" className="btn small secondary" onClick={()=>setRosterDraft(null)}>Annulla</button></div></form>}
           {rosters.filter(r=>!r.archived).map(r=><details className="ak31j-roster" key={r.id} open={undefined}>
-            <summary><b>{r.name}</b> · difficoltà {r.difficulty}/5 · {members.filter(m=>m.roster_id===r.id).length} giocatori</summary>
+            <summary><b>{r.name}</b> · {levelName(r.difficulty)} · {members.filter(m=>m.roster_id===r.id).length} giocatori</summary>
             {r.notes&&<p className="muted">{r.notes}</p>}
             <div className="ak31j-actions">{canEdit&&<><button type="button" className="btn small secondary" onClick={()=>setRosterDraft({id:r.id,name:r.name,difficulty:r.difficulty,notes:r.notes})}>Modifica roster</button><button type="button" className="btn small danger" onClick={()=>{if(!ok(`Archiviare il roster ${r.name}?`))return;void run(async()=>errorOf(await supabase.from('ak_ext_rosters').update({archived:true}).eq('id',r.id)));}}>Archivia</button></>}</div>
             {members.filter(m=>m.roster_id===r.id).map(m=>{const p=players.find(x=>x.id===m.player_id);return p&&!p.archived?<div className="ak31j-entry" key={m.player_id}><div><strong>{p.nickname}</strong><p>{p.role_name||'Giocatore'} · {m.is_reserve?'Riserva':'Titolare'}</p></div>{canEdit&&<div className="ak31j-actions"><button type="button" className="btn small secondary" onClick={()=>void run(async()=>errorOf(await supabase.from('ak_ext_roster_players').update({is_reserve:!m.is_reserve}).eq('roster_id',r.id).eq('player_id',p.id)))}>{m.is_reserve?'Metti titolare':'Metti riserva'}</button><button type="button" className="btn small danger" onClick={()=>{if(!ok(`Togliere ${p.nickname} da ${r.name}? Il giocatore rimane nel clan.`))return;void run(async()=>errorOf(await supabase.from('ak_ext_roster_players').delete().eq('roster_id',r.id).eq('player_id',p.id)));}}>Togli</button></div>}</div>:null})}
@@ -337,15 +399,15 @@ export default function ExternalClanDirectory() {
           </details>)}
           {!rosters.some(r=>!r.archived)&&<p className="muted">Nessun roster creato.</p>}
           {canEdit&&rosters.some(r=>r.archived)&&<details className="ak31j-roster"><summary>Roster archiviati ({rosters.filter(r=>r.archived).length})</summary>{rosters.filter(r=>r.archived).map(r=><div className="ak31j-entry" key={r.id}><b>{r.name}</b><button type="button" className="btn small secondary" disabled={busy} onClick={()=>void run(async()=>errorOf(await supabase.from('ak_ext_rosters').update({archived:false}).eq('id',r.id)))}>Ripristina</button></div>)}</details>}
-        </section>
-        <section className="card"><div className="ak31j-section-title"><div><h2>👥 Giocatori del clan esterno</h2><p className="muted">Archivio giocatori indipendente dai roster.</p></div>{canEdit&&<button type="button" className="btn small" onClick={()=>setPlayerDraft(emptyPlayer())}>+ Giocatore</button>}</div>
+        </section>}
+        {detailTab==='players'&&<section className="card"><div className="ak31j-section-title"><div><h2>👥 Giocatori del clan esterno</h2><p className="muted">Archivio giocatori indipendente dai roster.</p></div>{canEdit&&<button type="button" className="btn small" onClick={()=>setPlayerDraft(emptyPlayer())}>+ Giocatore</button>}</div>
           {playerDraft&&canEdit&&<form className="ak31j-form" onSubmit={e=>{e.preventDefault();const d=playerDraft;void run(async()=>{
             const payload={nickname:d.nickname.trim(),uid_codm:d.uid_codm,role_name:d.role_name,notes:d.notes};if(d.id)errorOf(await supabase.from('ak_ext_players').update(payload).eq('id',d.id));else errorOf(await supabase.from('ak_ext_players').insert({...payload,external_clan_id:selected.id}));setPlayerDraft(null);
           });}}><div className="ak31j-fields"><Input label="Nickname CODM *" value={playerDraft.nickname} onChange={v=>setPlayerDraft(d=>d&&({...d,nickname:v}))}/><Input label="UID CODM" value={playerDraft.uid_codm} onChange={v=>setPlayerDraft(d=>d&&({...d,uid_codm:v}))}/><Input label="Ruolo" value={playerDraft.role_name} onChange={v=>setPlayerDraft(d=>d&&({...d,role_name:v}))}/><Input label="Note" value={playerDraft.notes} onChange={v=>setPlayerDraft(d=>d&&({...d,notes:v}))}/></div><div className="ak31j-actions"><button className="btn small" disabled={busy||!playerDraft.nickname.trim()}>Salva giocatore</button><button type="button" className="btn small secondary" onClick={()=>setPlayerDraft(null)}>Annulla</button></div></form>}
           {players.filter(p=>!p.archived).map(p=><div key={p.id} className="ak31j-entry"><div><b>{p.nickname}</b><p>{p.role_name||'Giocatore'}{p.uid_codm?` · UID ${p.uid_codm}`:''}</p><small>{members.filter(m=>m.player_id===p.id).map(m=>rosters.find(r=>r.id===m.roster_id)?.name).filter(Boolean).join(', ')||'Senza roster'}</small></div>{canEdit&&<div className="ak31j-actions"><button type="button" className="btn small secondary" onClick={()=>setPlayerDraft({...p})}>Modifica</button><button type="button" className="btn small danger" onClick={()=>{if(!ok(`Archiviare ${p.nickname}? Non cancella la cronologia.`))return;void run(async()=>errorOf(await supabase.from('ak_ext_players').update({archived:true}).eq('id',p.id)));}}>Archivia</button></div>}</div>)}
           {!players.some(p=>!p.archived)&&<p className="muted">Non ci sono giocatori.</p>}
           {canEdit&&players.some(p=>p.archived)&&<details className="ak31j-roster"><summary>Giocatori archiviati ({players.filter(p=>p.archived).length})</summary>{players.filter(p=>p.archived).map(p=><div className="ak31j-entry" key={p.id}><b>{p.nickname}</b><button type="button" className="btn small secondary" disabled={busy} onClick={()=>void run(async()=>errorOf(await supabase.from('ak_ext_players').update({archived:false}).eq('id',p.id)))}>Ripristina</button></div>)}</details>}
-        </section>
+        </section>}
       </>}</div>
     </div>
   </main>;
