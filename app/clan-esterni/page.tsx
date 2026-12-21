@@ -119,6 +119,8 @@ export default function ExternalClanDirectory() {
   const [players,setPlayers]=useState<ExtPlayer[]>([]);
   const [members,setMembers]=useState<Member[]>([]);
   const [filter,setFilter]=useState('');
+  const [difficultyFilter,setDifficultyFilter]=useState('ALL');
+  const [order,setOrder]=useState<'name'|'difficulty'|'priority'>('name');
   const [showArchived,setShowArchived]=useState(false);
   const [newClan,setNewClan]=useState('');
   const [editingClan,setEditingClan]=useState(false);
@@ -216,18 +218,37 @@ export default function ExternalClanDirectory() {
     }catch(error){setMessage(error instanceof Error?error.message:'Importazione non riuscita. Controlla la migrazione SQL dedicata.');}
     finally{setBusy(false);}
   }
-  const visibleClans=useMemo(()=>clans.filter(c=>(showArchived||!c.archived)&&`${c.name} ${c.tag} ${c.notes}`.toLowerCase().includes(filter.toLowerCase())),[clans,showArchived,filter]);
+  const visibleClans=useMemo(()=>clans.filter(c=>(showArchived||!c.archived)&&`${c.name} ${c.tag} ${c.notes}`.toLowerCase().includes(filter.toLowerCase())&&(difficultyFilter==='ALL'||String(c.difficulty)===difficultyFilter)).sort((a,b)=>order==='difficulty'?b.difficulty-a.difficulty||a.name.localeCompare(b.name):order==='priority'?a.scrim_priority-b.scrim_priority||a.name.localeCompare(b.name):a.name.localeCompare(b.name)),[clans,showArchived,filter,difficultyFilter,order]);
+  const overview=useMemo(()=>({active:clans.filter(c=>!c.archived).length,easy:clans.filter(c=>!c.archived&&c.difficulty===1).length,medium:clans.filter(c=>!c.archived&&c.difficulty===2).length,hard:clans.filter(c=>!c.archived&&c.difficulty>=3).length,unknown:clans.filter(c=>!c.archived&&c.difficulty===0).length}),[clans]);
+  const levelName=(n:number)=>difficultyLabels[n]||difficultyLabels[0];
+  const levelClass=(n:number)=>n===1?'easy':n===2?'medium':n>=3?'hard':'unknown';
   if(auth.loading)return <main className="container top-gap"><section className="card">Caricamento autorizzazioni…</section></main>;
   if(!auth.user)return <main className="container top-gap"><section className="card"><h1>Rubrica Clan Esterni</h1><p>Accedi per visualizzare i clan avversari e i contatti.</p><a className="btn" href="/login">Accedi</a></section></main>;
   if(!canView)return <main className="container top-gap"><section className="card"><h1>Rubrica Clan Esterni riservata</h1><p>Il tuo account non è autorizzato alla visualizzazione della Rubrica. Richiedi l'accesso allo staff.</p></section></main>;
 
   return <main className="container top-gap ak31j-page">
-    <header className="ak31j-hero"><span>AK47DX · FIX31J TEST</span><h1>🌐 Rubrica Clan Esterni</h1><p>Contatti WhatsApp, fino a 5 referenti ordinabili, roster e giocatori. Nessuna modifica alla Rubrica interna.</p></header>
+    <header className="ak31j-hero ak31k-hero">
+      <div className="ak31k-hero-body"><span className="ak31j-kicker">AK47DX · OPPONENT INTELLIGENCE · FIX31K</span><h1>Clan Esterni <em>HQ</em></h1><p>La tua centrale operativa per scegliere avversari, organizzare SCRIM e gestire referenti, roster e giocatori.</p>
+        <div className="ak31k-hero-actions"><a className="btn" href="/events">＋ Organizza SCRIM</a><a className="btn secondary" href="/analytics/team">↗ Statistiche team</a></div>
+      </div>
+      <div className="ak31k-hero-mark" aria-hidden="true"><span>AK</span><strong>47DX</strong><small>CLAN INTELLIGENCE</small></div>
+    </header>
+    <div className="ak31k-overview" aria-label="Panoramica clan esterni">
+      <div className="ak31k-metric"><span>CLAN ATTIVI</span><b>{overview.active}</b><small>Avversari in rubrica</small></div>
+      <div className="ak31k-metric easy"><span>FACILE</span><b>{overview.easy}</b><small>Livello 1</small></div>
+      <div className="ak31k-metric medium"><span>NORMALE</span><b>{overview.medium}</b><small>Livello 2</small></div>
+      <div className="ak31k-metric hard"><span>DIFFICILE+</span><b>{overview.hard}</b><small>Livelli 3–5</small></div>
+      <div className="ak31k-metric unknown"><span>DA VALUTARE</span><b>{overview.unknown}</b><small>Non classificati</small></div>
+    </div>
     {message&&<div className="ak31j-status" role="status">{message}</div>}
     <div className="ak31j-layout">
       <section className="card ak31j-clan-list">
-        <h2>Clan avversari <small>{visibleClans.length}</small></h2>
-        <Input label="Cerca clan" value={filter} onChange={setFilter} placeholder="nome, tag, note…" />
+        <div className="ak31k-list-heading"><div><span className="ak31j-kicker">ARCHIVIO AVVERSARI</span><h2>Clan <small>{visibleClans.length}</small></h2></div><span className="ak31k-record-count">{overview.active} attivi</span></div>
+        <label className="ak31j-field"><span>Cerca clan</span><input className="input" aria-label="Cerca clan" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="🔎 Cerca per nome, tag o note…" /></label>
+        <div className="ak31k-list-filters">
+          <label><span>Livello</span><select className="select" value={difficultyFilter} onChange={e=>setDifficultyFilter(e.target.value)}><option value="ALL">Tutti</option>{[0,1,2,3,4,5].map(n=><option key={n} value={String(n)}>{levelName(n)}</option>)}</select></label>
+          <label><span>Ordina</span><select className="select" value={order} onChange={e=>setOrder(e.target.value as 'name'|'difficulty'|'priority')}><option value="name">Nome A–Z</option><option value="difficulty">Più difficili</option><option value="priority">Priorità SCRIM</option></select></label>
+        </div>
         {canEdit&&<section className="ak31j-import">
           <button type="button" className="btn small secondary" onClick={()=>setImportOpen(v=>!v)}>{importOpen?'Chiudi importazione':'📥 Importa rubrica CSV / Excel'}</button>
           {importOpen&&<div className="ak31j-import-panel">
@@ -248,18 +269,17 @@ export default function ExternalClanDirectory() {
         {canEdit&&<form className="ak31j-inline" onSubmit={e=>{e.preventDefault();if(!newClan.trim())return;void run(async()=>{
           errorOf(await supabase.from('ak_ext_clans').insert({clan_id:auth.clanId,name:newClan.trim()}).select('id').single().then(r=>{if(r.data)setSelectedId(r.data.id);return r;}));setNewClan('');
         });}}><input className="input" placeholder="Nome nuovo clan" value={newClan} onChange={e=>setNewClan(e.target.value)} required minLength={2}/><button className="btn small" disabled={busy}>+ Aggiungi</button></form>}
-        <div className="ak31j-scroll">{visibleClans.map(c=><button type="button" className={`ak31j-clan-button ${selectedId===c.id?'active':''}`} key={c.id} onClick={()=>setSelectedId(c.id)}>
-          <b>{c.name}</b><span>{c.tag?`${c.tag} · `:''}Difficoltà {c.difficulty===0?'Da valutare':`${c.difficulty}/5`} {c.archived?'· ARCHIVIATO':''}</span>
-        </button>)}{!visibleClans.length&&<p className="muted">Nessun clan in elenco.</p>}</div>
+        <div className="ak31j-scroll ak31k-clan-scroll">{visibleClans.map(c=><button type="button" aria-pressed={selectedId===c.id} className={`ak31j-clan-button ak31k-clan-button ${selectedId===c.id?'active':''}`} key={c.id} onClick={()=>setSelectedId(c.id)}>
+          <span className="ak31k-avatar" aria-hidden="true">{c.name.slice(0,2).toUpperCase()}</span><span className="ak31k-clan-text"><b>{c.name}</b><small>{c.tag||'CLAN AVVERSARIO'}{c.archived?' · Archiviato':''}</small></span><span className={`ak31k-diff ${levelClass(c.difficulty)}`}>{levelName(c.difficulty)}</span>
+        </button>)}{!visibleClans.length&&<p className="muted">Nessun clan corrisponde ai filtri.</p>}</div>
       </section>
       <div className="ak31j-content">{selected&&<>
-        <section className="card">
-          <div className="ak31j-section-title"><div><span className="ak31j-kicker">Scheda clan</span><h2>{selected.name}</h2></div><div className="ak31j-actions">
+        <section className="card ak31k-clan-profile">
+          <div className="ak31k-profile-heading"><div className="ak31k-profile-avatar">{selected.logo_url?<img src={selected.logo_url} alt={`Logo ${selected.name}`} />:<span>{selected.name.slice(0,2).toUpperCase()}</span>}</div><div className="ak31j-section-title"><div><span className="ak31j-kicker">SCHEDA AVVERSARIO · AK47DX</span><h2>{selected.name}</h2><span className={`ak31k-diff ${levelClass(selected.difficulty)}`}>{levelName(selected.difficulty)}</span></div><div className="ak31j-actions">
             {canEdit&&<button type="button" className="btn small secondary" onClick={()=>{setClanDraft({...selected});setEditingClan(true);}}>Modifica</button>}
             {canEdit&&<button type="button" className="btn small secondary" disabled={busy} onClick={()=>{if(!ok(`${selected.archived?'Ripristinare':'Archiviare'} ${selected.name}?`))return;void run(async()=>errorOf(await supabase.from('ak_ext_clans').update({archived:!selected.archived}).eq('id',selected.id)));}}>{selected.archived?'Ripristina':'Archivia'}</button>}
-          </div></div>
-          {selected.logo_url&&<img src={selected.logo_url} alt={`Logo ${selected.name}`} className="ak31j-logo"/>}
-          <div className="ak31j-pills"><span>Difficoltà <b>{selected.difficulty===0?'Da valutare':`${selected.difficulty}/5`}</b></span><span>Priorità SCRIM <b>{selected.scrim_priority}/5</b></span><span>Roster <b>{rosters.filter(x=>!x.archived).length}</b></span></div>
+          </div></div></div>
+          <div className="ak31j-pills ak31k-profile-pills"><span>Difficoltà <b>{selected.difficulty===0?'Da valutare':`${selected.difficulty}/5`}</b></span><span>Priorità SCRIM <b>{selected.scrim_priority}/5</b></span><span>Roster <b>{rosters.filter(x=>!x.archived).length}</b></span></div>
           {selected.availability&&<p><b>Disponibilità:</b> {selected.availability}</p>}{selected.notes&&<p className="muted">{selected.notes}</p>}
           <a className="btn small secondary" href={`/events?ak31j_opponent=${encodeURIComponent(selected.name)}`}>📅 Crea SCRIM con questo clan</a>
           {editingClan&&canEdit&&<form className="ak31j-form" onSubmit={e=>{e.preventDefault();void run(async()=>{
