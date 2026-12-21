@@ -724,6 +724,15 @@ export default function EventsPage() {
   }
 
   const canWrite = auth.canWrite;
+
+  // FIX31J: precompila il clan avversario partendo dalla Rubrica Clan Esterni.
+  useEffect(() => {
+    const opponent = new URLSearchParams(window.location.search).get('ak31j_opponent');
+    if (!opponent || opponent.length > 100) return;
+    updateTeamName('B', opponent);
+    setEventType('scrim');
+    setMessage(`Clan avversario ${opponent} già selezionato: completa data e dettagli della SCRIM.`);
+  }, []);
   const isAdminUser =
     auth.canManageUsers ||
     String(auth.user?.email || "")

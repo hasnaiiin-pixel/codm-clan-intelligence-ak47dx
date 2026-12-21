@@ -1,0 +1,14 @@
+AK47DX V14.2 FIX31J TEST — CORREZIONE NODE 26.13.1
+
+Il precedente messaggio "Node 26 non compatibile" proveniva da un blocco nell'installer e dai limiti engines.node della FIX31I.
+
+1. Estrai questo NUOVO ZIP in una cartella nuova. Non usare il vecchio INSTALLA_NUOVO_PC.bat.
+2. Fai doppio clic su INSTALLA_NUOVO_PC.bat (Windows); usa Git, Python 3 e Node 26.13.1 già installati.
+3. L'installer recupera i sorgenti FIX31I da GitHub (se mancano), applica la FIX31J, aggiorna package.json e package-lock.json e lancia npm ci, test e npm run build.
+4. Il sito non viene pubblicato automaticamente. Per provare avvia npm run dev dalla cartella Documenti\AK47DX_Clan_Manager.
+5. Per la Rubrica Clan Esterni esegui le due migrazioni FIX31J in Supabase SQL Editor nell'ordine indicato nel README.
+
+Se il progetto FIX31J e' gia' installato su un nuovo PC, puoi semplicemente eseguire il nuovo INSTALLA_FIX31J.py indicando la cartella del progetto; e' ripetibile e conserva backup.
+
+Compatibilita metadati/installer: verificata. Build Windows reale con Node 26 e Supabase: da collaudare.
+La base Next.js 14 non e' piu' ufficialmente supportata: valutare un upgrade separato in futuro.

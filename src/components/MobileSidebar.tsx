@@ -17,6 +17,8 @@ const navItems: NavItem[] = [
   { href: '/tornei', label: 'Tornei live', emoji: '🏆', group: 'Pubblico', audience: 'public' },
   { href: '/tournament', label: 'Gestione torneo', emoji: '🛠️', group: 'Staff / Coach', audience: 'write' },
   { href: '/rubrica', label: 'Rubrica Clan', emoji: '📇', group: 'Area riservata', audience: 'rubrica' },
+  { href: '/clan-esterni', label: 'Clan Esterni', emoji: '🌐', group: 'Area riservata', audience: 'rubrica' },
+  { href: '/analytics/team', label: 'Statistiche Team', emoji: '⚔️', group: 'Player', audience: 'player' },
   { href: '/analytics', label: 'Statistiche', emoji: '📈', group: 'Pubblico', audience: 'public' },
   { href: '/clan', label: 'Clan HQ', emoji: '🛡️', group: 'Pubblico', audience: 'public' },
   { href: '/rules', label: 'Regolamento', emoji: '📜', group: 'Pubblico', audience: 'public' },

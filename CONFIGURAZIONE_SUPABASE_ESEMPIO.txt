@@ -1,0 +1,8 @@
+# ESEMPIO SOLTANTO. Non inserire qui le tue chiavi reali.
+# Nel progetto, creare il file: .env.local
+NEXT_PUBLIC_SUPABASE_URL=https://TUO-PROGETTO.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=INCOLLA_LA_TUA_CHIAVE_PUBLISHABLE_O_ANON
+
+# Recuperare i valori dal progetto Supabase che usavi sul vecchio computer.
+# Non cambiare progetto Supabase se vuoi ritrovare le partite e la rubrica già salvate.
+# Non caricare mai .env.local su GitHub, non inserirlo nello ZIP condiviso.

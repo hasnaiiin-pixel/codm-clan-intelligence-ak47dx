@@ -1,4 +1,5 @@
 import './globals.css';
+import './fix31j.css';
 import type { Metadata, Viewport } from 'next';
 import { MobileSidebar } from '@/components/MobileSidebar';
 import { PwaInstaller } from '@/components/PwaInstaller';

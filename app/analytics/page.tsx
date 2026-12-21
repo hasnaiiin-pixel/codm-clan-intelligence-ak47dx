@@ -931,6 +931,7 @@ export default function AnalyticsPage() {
       <section className="card hero-compact gaming-panel">
         <p className="eyebrow">AK47DX · RISULTATI E PRESTAZIONI</p>
         <h1>Panoramica statistiche</h1>
+        <a className="ak31j-analytics-link" href="/analytics/team">⚔️ Statistiche Team Interni · Doomsdey / Nightmare / Phobia</a>
         <p className="muted">
           FIX18 · Totale carriera di tutte le stagioni (anche storiche), Scrim per clan e confronto stagionale senza doppio conteggio.
         </p>

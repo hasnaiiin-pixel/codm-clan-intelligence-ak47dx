@@ -1,0 +1,33 @@
+/* TEST: importazione 26 clan da CSV, mappa difficolta, numeri e nessun duplicato. */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const ts = require('typescript');
+const root = path.resolve(__dirname, '..');
+const page = fs.readFileSync(path.join(root, 'app/clan-esterni/page.tsx'), 'utf8');
+const sql = fs.readFileSync(path.join(root, 'supabase/UPDATE_V14_2_FIX31J_IMPORT_CLAN_ESTERNI.sql'), 'utf8');
+const filename = path.join(root, 'import/AK47DX_CLAN_ESTERNI_26_IMPORT.csv');
+const data = fs.readFileSync(filename, 'utf8');
+const beginning = page.indexOf('type ClanImportRow =');
+const ending = page.indexOf('function whatsappUrl(', beginning);
+assert.ok(beginning > 0 && ending > beginning, 'Import parser not present');
+const code = page.slice(beginning, ending) + '\nglobalThis.__testImport = { readImportFile, parseDifficulty, parseDelimited };';
+const transpiled = ts.transpileModule(code, {compilerOptions: {target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.None}, reportDiagnostics:true});
+const problems = (transpiled.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error);
+assert.equal(problems.length,0,'TypeScript import parser invalid');
+const scope={};vm.createContext(scope);vm.runInContext(transpiled.outputText,scope);
+(async()=>{
+const rows=await scope.__testImport.readImportFile({size:Buffer.byteLength(data),name:'import.csv',text:async()=>data});
+assert.equal(rows.length,26);
+assert.equal(new Set(rows.map(r=>r.name.toLowerCase())).size,26);
+const counts=Object.groupBy(rows,r=>r.difficulty);
+assert.equal(counts[0].length,1);assert.equal(counts[1].length,10);assert.equal(counts[2].length,7);assert.equal(counts[3].length,8);
+assert.equal(rows.find(r=>r.name==='BOT DESTROYERS').difficulty,0);
+assert.match(rows.find(r=>r.name==='BOT DESTROYERS').signal,/non verificata/i);
+assert.ok(rows.every(r=>r.phone.startsWith('+39 ')));
+assert.match(sql,/CREATE OR REPLACE FUNCTION public\.ak31j_bulk_import_clans/);
+assert.match(sql,/ak_rubrica_allowed\('view_phone'\)/);
+assert.match(page,/Conferma importazione/);
+console.log('FIX31J IMPORT: OK, 26 clan, 26 telefoni, categorie 10/7/8/1, controllo duplicati SQL.');
+})().catch(err=>{console.error(err);process.exitCode=1;});
