@@ -1,0 +1,11 @@
+const fs=require('node:fs');const path=require('node:path');const ts=require('typescript');
+const root=path.resolve(__dirname,'..');
+const page=fs.readFileSync(path.join(root,'app/clan-esterni/page.tsx'),'utf8');
+const css=fs.readFileSync(path.join(root,'app/fix31m.css'),'utf8');
+const layout=fs.readFileSync(path.join(root,'app/layout.tsx'),'utf8');
+for(const marker of ['ak31m-hero','ak31m-search','ak31m-filters','ak31m-tiles','ak31m-dialog','ak31m-logo-editor','ak31l_my_access','quickPhoneByClan','ak31j_bulk_import_clans','ak_ext_rosters'])if(!page.includes(marker))throw new Error('FIX31M: manca '+marker);
+if(!layout.includes("import './fix31m.css';"))throw new Error('CSS FIX31M non registrato nel layout.');
+if(!css.includes('@media(max-width:720px)'))throw new Error('Stile responsive non presente.');
+const source=ts.createSourceFile('page.tsx',page,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+if(source.parseDiagnostics.length)throw new Error(source.parseDiagnostics.map(d=>ts.flattenDiagnosticMessageText(d.messageText,'\n')).join('; '));
+console.log('FIX31M: controlli strutturali e sintattici superati.');
