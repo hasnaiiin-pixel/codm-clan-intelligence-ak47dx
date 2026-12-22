@@ -30,3 +30,11 @@ Il sito viene aggiornato automaticamente **solo se** Vercel è collegato a GitHu
 
 ## Limiti della verifica
 Sono eseguibili test di struttura/sintassi e installazione in fixture. La compilazione completa Next.js e il comportamento sul database Supabase reale vanno verificati in Vercel. Il logo richiede che FIX31L e il relativo bucket siano già installati.
+
+
+## HOTFIX 22 dicembre 2026 — import CSS FIX31L mancante
+L'installer non richiede più che `app/layout.tsx` importi già FIX31L.
+Aggiunge una sola volta gli import per gli stili FIX31K, FIX31L e FIX31M,
+installando quelli mancanti (inclusi nello ZIP) senza sostituire i CSS già presenti.
+Resta necessario aver eseguito le migrazioni Supabase della FIX31L per i permessi.
+Non cambiano database, .env, statistiche o altre pagine.

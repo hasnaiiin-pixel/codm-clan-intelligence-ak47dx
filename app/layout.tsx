@@ -1,3 +1,6 @@
+import './fix31k.css';
+import './fix31l.css';
+import './fix31m.css';
 import './globals.css';
 import './fix31j.css';
 import type { Metadata, Viewport } from 'next';
