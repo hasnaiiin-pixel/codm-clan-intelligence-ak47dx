@@ -11,6 +11,7 @@ import {
   type CodmPermissions,
 } from "@/lib/authRoles";
 import { WriteAccessBlock } from "@/components/WriteAccessBlock";
+import RubricaPermissions from "./RubricaPermissions";
 
 type AdminUserRow = {
   id: string;
@@ -388,6 +389,8 @@ export default function AdminUsersPage() {
         </div>
         {message && <div className="notice top-gap">{message}</div>}
       </section>
+
+      <RubricaPermissions users={users} clanId={auth.clanId || ""} />
 
       <section className="grid grid-4 top-gap admin-diagnostic-grid-v69">
         <div className="card">

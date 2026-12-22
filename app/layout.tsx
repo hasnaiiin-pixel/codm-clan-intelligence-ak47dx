@@ -1,3 +1,4 @@
+import './fix31n.css';
 import './fix31k.css';
 import './fix31l.css';
 import './fix31m.css';
