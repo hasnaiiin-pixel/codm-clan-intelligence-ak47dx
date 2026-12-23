@@ -57,15 +57,14 @@ export function MobileSidebar() {
     }
     let active = true;
     const refreshRubriche = async () => {
-      const [interna, esterna] = await Promise.all([
-        supabase.rpc('ak_rubrica_my_permissions'),
-        auth.clanId
-          ? supabase.rpc('ak31l_my_access', { p_clan: auth.clanId })
-          : Promise.resolve({ data: null, error: null })
+      const [status, fallback] = await Promise.all([
+        supabase.rpc('ak31p_my_rubriche_status'),
+        supabase.rpc('ak_rubrica_my_permissions')
       ]);
       if (!active) return;
-      setRubricaInternaVisible(!interna.error && Boolean((interna.data as {view_contacts?:boolean}|null)?.view_contacts));
-      setRubricaEsternaVisible(!esterna.error && Boolean((esterna.data as {view_contacts?:boolean}|null)?.view_contacts));
+      const flags = (status.data || {}) as {internal_view?:boolean;external_view?:boolean};
+      setRubricaInternaVisible(status.error ? (!fallback.error && !!(fallback.data as {view_contacts?:boolean}|null)?.view_contacts) : !!flags.internal_view);
+      setRubricaEsternaVisible(!status.error && !!flags.external_view);
     };
     void refreshRubriche();
     const onFocus = () => { void refreshRubriche(); };

@@ -188,7 +188,14 @@ export function useCodmAuth(): CodmAuthState {
       }
 
       const clan = await getFirstClan();
-      const resolvedClanId = isUuid(ensuredOwner?.clanId) ? ensuredOwner.clanId : (isUuid(clan.clanId) ? clan.clanId : null);
+      // FIX31P: account autorizzati possono non avere una riga clan_members.
+      // Recuperiamo il clan autorizzato lato DB, evitando il primo clan visibile per caso.
+      let permittedClanId: string | null = null;
+      if (activeSession?.user?.id && !ensuredOwner?.clanId) {
+        const allowed = await supabase.rpc('ak31p_my_authorized_clan');
+        if (!allowed.error && isUuid(allowed.data)) permittedClanId = allowed.data;
+      }
+      const resolvedClanId = isUuid(ensuredOwner?.clanId) ? ensuredOwner.clanId : (permittedClanId || (isUuid(clan.clanId) ? clan.clanId : null));
       const resolvedClanName = ensuredOwner?.clanName || clan.clanName;
       setClanId(resolvedClanId);
       setClanName(resolvedClanName);

@@ -111,6 +111,7 @@ export default function AdminUsersPage() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [rubricaUserId, setRubricaUserId] = useState<string | null>(null);
 
   const token = auth.session?.access_token || "";
 
@@ -390,7 +391,6 @@ export default function AdminUsersPage() {
         {message && <div className="notice top-gap">{message}</div>}
       </section>
 
-      <RubricaPermissions users={users} clanId={auth.clanId || ""} />
 
       <section className="grid grid-4 top-gap admin-diagnostic-grid-v69">
         <div className="card">
@@ -600,7 +600,10 @@ export default function AdminUsersPage() {
                 </div>
               </div>
 
-              <details className="notice compact top-gap admin-permissions-v131">
+              <details className="notice compact top-gap admin-permissions-v131" onToggle={event => {
+                if (event.currentTarget.open) setRubricaUserId(row.id);
+                else setRubricaUserId(current => current === row.id ? null : current);
+              }}>
                 <summary>
                   Permessi granulari: cosa può fare e cosa può vedere
                 </summary>
@@ -635,6 +638,7 @@ export default function AdminUsersPage() {
                   I flag permettono di dare permessi precisi senza dover rendere
                   tutti Owner.
                 </small>
+                {rubricaUserId === row.id && <RubricaPermissions users={users} clanId={auth.clanId || ""} fixedUser={row} />}
               </details>
             </article>
           ))}

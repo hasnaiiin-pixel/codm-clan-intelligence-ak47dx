@@ -22,8 +22,8 @@ const INTERNAL_FLAGS:[string,string,string][]=[
 ];
 const OFF:ExtFlags={view_contacts:false,edit_contacts:false,view_phone:false};
 
-export default function RubricaPermissions({users,clanId}:{users:User[];clanId:string}){
- const [selectedId,setSelectedId]=useState('');
+export default function RubricaPermissions({users,clanId,fixedUser}:{users:User[];clanId:string;fixedUser?:User}){
+ const [selectedId,setSelectedId]=useState(fixedUser?.id || '');
  const [internal,setInternal]=useState<InternalGrant[]>([]);
  const [external,setExternal]=useState<ExternalGrant[]>([]);
  const [loaded,setLoaded]=useState(false);
@@ -31,8 +31,8 @@ export default function RubricaPermissions({users,clanId}:{users:User[];clanId:s
  const [notice,setNotice]=useState('');
  const [internalDraft,setInternalDraft]=useState<Record<string,boolean>>({});
  const [externalDraft,setExternalDraft]=useState<ExtFlags>(OFF);
- const [open,setOpen]=useState(false);
- const user=useMemo(()=>users.find(x=>x.id===selectedId),[users,selectedId]);
+ const [open,setOpen]=useState(!!fixedUser);
+ const user=useMemo(()=>fixedUser || users.find(x=>x.id===selectedId),[users,selectedId,fixedUser]);
  const reload=useCallback(async()=>{
   if(!clanId)return;
   setLoaded(false);setNotice('');
@@ -40,9 +40,9 @@ export default function RubricaPermissions({users,clanId}:{users:User[];clanId:s
    supabase.rpc('ak_rubrica_list_access'),
    supabase.rpc('ak31l_access_list',{p_clan:clanId})
   ]);
-  if(a.error||b.error){setNotice('Permessi non disponibili: '+(a.error?.message||b.error?.message)+'. Verifica le migrazioni FIX31E e FIX31L.');setLoaded(true);return;}
-  setInternal((Array.isArray(a.data)?a.data:[]) as InternalGrant[]);
-  setExternal((Array.isArray(b.data)?b.data:[]) as ExternalGrant[]);
+  if(a.error||b.error) setNotice('Controllo permessi: '+[a.error?.message&&('Rubrica interna: '+a.error.message),b.error?.message&&('Clan Esterni: '+b.error.message)].filter(Boolean).join(' | '));
+  if(!a.error) setInternal((Array.isArray(a.data)?a.data:[]) as InternalGrant[]);
+  if(!b.error) setExternal((Array.isArray(b.data)?b.data:[]) as ExternalGrant[]);
   setLoaded(true);
  },[clanId]);
  useEffect(()=>{if(open)void reload();},[open,reload]);
@@ -80,7 +80,7 @@ export default function RubricaPermissions({users,clanId}:{users:User[];clanId:s
  }
  return <section className="card top-gap ak31n-manager" id="gestione-permessi-rubriche">
   <div className="ak31n-title"><div><p className="eyebrow">🔐 OWNER CENTER · GESTIONE UTENTI</p><h2><ShieldCheck size={21} aria-hidden/> Permessi rubriche</h2><p className="muted">Autorizzazioni individuali indipendenti dal ruolo CODM. Un unico pannello per Rubrica interna e Clan Esterni.</p></div><button type="button" className="btn secondary" onClick={()=>setOpen(x=>!x)}>{open?'Chiudi permessi':'Gestisci permessi'}</button></div>
-  {open&&<><div className="ak31n-toolbar"><label><span>Utente registrato</span><select className="select" value={selectedId} onChange={e=>{setSelectedId(e.target.value);setNotice('');}}><option value="">Seleziona un account</option>{users.filter(x=>x.email).sort((a,b)=>String(a.email).localeCompare(String(b.email))).map(x=><option key={x.id} value={x.id}>{x.player_nickname||x.display_name||x.email} · {x.email} · {x.role||'registrato'}</option>)}</select></label><button type="button" className="btn small secondary" disabled={!clanId} onClick={()=>void reload()}><RefreshCw size={16}/> Aggiorna</button></div>
+  {open&&<>{!fixedUser&&<div className="ak31n-toolbar"><label><span>Utente registrato</span><select className="select" value={selectedId} onChange={e=>{setSelectedId(e.target.value);setNotice('');}}><option value="">Seleziona un account</option>{users.filter(x=>x.email).sort((a,b)=>String(a.email).localeCompare(String(b.email))).map(x=><option key={x.id} value={x.id}>{x.player_nickname||x.display_name||x.email} · {x.email} · {x.role||'registrato'}</option>)}</select></label><button type="button" className="btn small secondary" disabled={!clanId} onClick={()=>void reload()}><RefreshCw size={16}/> Aggiorna</button></div>}
   {notice&&<p className="notice" role="status">{notice}</p>}
   {!clanId&&<p className="notice">Nessun clan associato: verifica la configurazione dell'account Owner.</p>}
   {!loaded&&clanId&&<p className="muted">Verifica autorizzazioni...</p>}
