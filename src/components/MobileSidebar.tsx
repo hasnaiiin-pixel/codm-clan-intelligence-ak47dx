@@ -46,15 +46,38 @@ export function MobileSidebar() {
   const pathname = usePathname();
   const auth = useCodmAuth();
   const [open, setOpen] = useState(false);
-  const [rubricaVisible, setRubricaVisible] = useState(false);
+  // ak31o-menu-rubriche: autorizzazioni indipendenti, mai dedotte dal ruolo CODM.
+  const [rubricaInternaVisible, setRubricaInternaVisible] = useState(false);
+  const [rubricaEsternaVisible, setRubricaEsternaVisible] = useState(false);
   useEffect(() => {
-    if (!auth.user?.id) { setRubricaVisible(false); return; }
+    if (!auth.user?.id || auth.loading) {
+      setRubricaInternaVisible(false);
+      setRubricaEsternaVisible(false);
+      return;
+    }
     let active = true;
-    void supabase.rpc('ak_rubrica_my_permissions').then(({ data }) => {
-      if (active) setRubricaVisible(Boolean((data as any)?.view_contacts));
-    });
-    return () => { active = false; };
-  }, [auth.user?.id]);
+    const refreshRubriche = async () => {
+      const [interna, esterna] = await Promise.all([
+        supabase.rpc('ak_rubrica_my_permissions'),
+        auth.clanId
+          ? supabase.rpc('ak31l_my_access', { p_clan: auth.clanId })
+          : Promise.resolve({ data: null, error: null })
+      ]);
+      if (!active) return;
+      setRubricaInternaVisible(!interna.error && Boolean((interna.data as {view_contacts?:boolean}|null)?.view_contacts));
+      setRubricaEsternaVisible(!esterna.error && Boolean((esterna.data as {view_contacts?:boolean}|null)?.view_contacts));
+    };
+    void refreshRubriche();
+    const onFocus = () => { void refreshRubriche(); };
+    const onChanged = () => { void refreshRubriche(); };
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('ak47dx-rubriche-permissions-changed', onChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('ak47dx-rubriche-permissions-changed', onChanged);
+    };
+  }, [auth.user?.id, auth.clanId, auth.loading]);
   const { count: localNotificationCount } = useLocalNotificationBadge();
   const [serverNotificationCount, setServerNotificationCount] = useState(0);
   const notificationCount = localNotificationCount + serverNotificationCount;
@@ -103,14 +126,15 @@ export function MobileSidebar() {
   const visibleItems = useMemo(() => {
     return navItems.filter((item) => {
       if (item.audience === 'public') return true;
-      if (item.audience === 'rubrica') return rubricaVisible;
+      if (item.href === '/rubrica') return rubricaInternaVisible;
+      if (item.href === '/clan-esterni') return rubricaEsternaVisible;
       if (item.audience === 'player') return !!auth.user;
       if (item.audience === 'write') return auth.canWrite;
       if (item.audience === 'owner') return auth.canManageUsers;
       if (item.audience === 'system') return auth.canManageUsers;
       return false;
     });
-  }, [auth.user, auth.canWrite, auth.canManageUsers, rubricaVisible]);
+  }, [auth.user, auth.canWrite, auth.canManageUsers, rubricaInternaVisible, rubricaEsternaVisible]);
 
   const groups = useMemo(() => {
     const ordered: string[] = [];

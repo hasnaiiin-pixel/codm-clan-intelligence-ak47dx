@@ -74,6 +74,8 @@ export default function RubricaPermissions({users,clanId}:{users:User[];clanId:s
  }
  async function saveExternal(){if(!user?.email||!editable||!clanId)return;setBusy('external');setNotice('Salvataggio permessi Clan Esterni...');
   const {error}=await supabase.rpc('ak31l_access_save',{p_clan:clanId,p_email:user.email,p_view:externalDraft.view_contacts,p_edit:externalDraft.edit_contacts,p_phone:externalDraft.view_phone});
+   // ak31o-permissions-changed: aggiorna subito il menu dell'Owner.
+   if(!error)window.dispatchEvent(new Event('ak47dx-rubriche-permissions-changed'));
   setBusy('');if(error)setNotice('Clan Esterni: '+error.message);else{setNotice('Permessi Clan Esterni aggiornati per '+user.email);await reload();}
  }
  return <section className="card top-gap ak31n-manager" id="gestione-permessi-rubriche">
